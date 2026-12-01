@@ -1,0 +1,8 @@
+[
+  { "slug": "demo-pizza", "name": "Demo Pizza Oven", "owner_phone": "910000000001", "open_hours": "11:00-23:00",
+    "default_prep_min": 20, "prep_presets": "[10,15,20]", "sort": 1, "menu": "pizza.json" },
+  { "slug": "demo-chai", "name": "Demo Chai Point", "owner_phone": "910000000002", "open_hours": "08:00-22:00",
+    "default_prep_min": 5, "prep_presets": "[5,10,15]", "sort": 2, "menu": "chai.json" },
+  { "slug": "demo-paratha", "name": "Demo Paratha House", "owner_phone": "910000000003", "open_hours": "08:00-11:00,12:00-15:00,19:00-22:00",
+    "default_prep_min": 15, "sort": 3, "menu": "paratha.json" }
+]

@@ -1,0 +1,16 @@
+{
+  "restaurant": "Demo Chai Point",
+  "menu": {
+    "chai": [
+      { "name": "Masala Chai", "price": 20 },
+      { "name": "Kulhad Chai", "price": 30 },
+      { "name": "Ginger Lemon Tea", "price": 25 }
+    ],
+    "snacks": [
+      { "name": "Masala Maggi", "price": 50 },
+      { "name": "Cheese Maggi", "price": 70 },
+      { "name": "Bun Maska", "price": 40 },
+      { "name": "Samosa", "price": 15 }
+    ]
+  }
+}

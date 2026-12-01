@@ -1,0 +1,45 @@
+// All config comes from env. Fails fast at startup so a bad deploy never half-runs.
+export type Config = ReturnType<typeof loadConfig>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
+  const missing: string[] = [];
+  const req = (k: string) => {
+    const v = env[k]?.trim();
+    if (!v) missing.push(k);
+    return v ?? '';
+  };
+  const live = env.PAYMENTS_LIVE === 'true';
+  const cfg = {
+    port: Number(env.PORT ?? 3150),
+    trustProxy: env.TRUST_PROXY === 'true', // only behind a proxy you control, or IP rate limits can be spoofed
+    dbPath: env.DB_PATH ?? './data/rushmeal.db',
+    wa: {
+      token: req('WA_TOKEN'),
+      phoneNumberId: req('WA_PHONE_NUMBER_ID'),
+      appSecret: req('WA_APP_SECRET'),
+      verifyToken: req('WA_VERIFY_TOKEN'),
+      apiVersion: env.WA_API_VERSION ?? 'v23.0',
+    },
+    alerts: {
+      adminPhone: req('ADMIN_PHONE').replace(/\D/g, ''),
+      // Approved utility template with one {{1}} body param; carries alerts outside the 24 h window.
+      template: env.ALERT_TEMPLATE?.trim() || null,
+      templateLang: env.ALERT_TEMPLATE_LANG ?? 'en',
+    },
+    razorpay: {
+      keyId: req('RAZORPAY_KEY_ID'),
+      keySecret: req('RAZORPAY_KEY_SECRET'),
+      webhookSecret: req('RAZORPAY_WEBHOOK_SECRET'),
+      live,
+      linkMinutes: Number(env.PAYMENT_LINK_MINUTES ?? 20),
+    },
+    claudeModel: env.CLAUDE_MODEL ?? 'claude-haiku-5-5',
+  };
+  if (!env.ANTHROPIC_API_KEY) missing.push('ANTHROPIC_API_KEY');
+  if (missing.length) throw new Error(`Missing env: ${missing.join(', ')}`);
+  // Live money only when the flag is flipped, and never with mismatched keys.
+  const prefix = live ? 'rzp_live_' : 'rzp_test_';
+  if (!cfg.razorpay.keyId.startsWith(prefix)) throw new Error(`PAYMENTS_LIVE=${live} needs a ${prefix} key`);
+  if (cfg.razorpay.linkMinutes < 15) throw new Error('PAYMENT_LINK_MINUTES must be >= 15 (Razorpay minimum)');
+  return cfg;
+}

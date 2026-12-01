@@ -1,0 +1,18 @@
+{
+  "restaurant": "Demo Paratha House",
+  "menu": {
+    "parathas": [
+      { "name": "Aloo Paratha", "price": 50 },
+      { "name": "Paneer Paratha", "price": 70 },
+      { "name": "Gobhi Paratha", "price": 55 }
+    ],
+    "thali": [
+      { "name": "Dal Makhni + Rice/Butter Naan/2 Roti", "price": 120 },
+      { "name": "Rajma + Rice/2 Roti", "price": 100 }
+    ],
+    "drinks": [
+      { "name": "Sweet Lassi", "price": 40 },
+      { "name": "Chaas", "price": 25 }
+    ]
+  }
+}

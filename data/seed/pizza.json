@@ -1,0 +1,18 @@
+{
+  "restaurant": "Demo Pizza Oven",
+  "menu": {
+    "pizza": [
+      { "name": "Margherita", "price": { "regular": 150, "family": 250 } },
+      { "name": "Farmhouse", "price": { "regular": 190, "family": 320 } },
+      { "name": "Paneer Tikka", "price": { "regular": 210, "family": 350 } }
+    ],
+    "sides": [
+      { "name": "Garlic Bread", "price": 90 },
+      { "name": "Peri Peri Fries", "price": 100 }
+    ],
+    "drinks": [
+      { "name": "Oreo Shake", "price": 110 },
+      { "name": "Cold Coffee", "price": 90 }
+    ]
+  }
+}
