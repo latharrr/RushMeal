@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RushMeal · Admin login</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body class="login">
+<form id="admin-login" class="card narrow" novalidate>
+  <h1>RushMeal</h1>
+  <p class="muted">Admin</p>
+  <label for="pw">Password</label>
+  <input id="pw" type="password" autocomplete="current-password" maxlength="200" required autofocus>
+  <label for="code">Code from your authenticator app <span class="muted small">(if set up)</span></label>
+  <input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}">
+  <button type="submit" class="primary big">Log in</button>
+  <p id="err" class="error" role="alert"></p>
+</form>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

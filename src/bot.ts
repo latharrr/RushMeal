@@ -1,7 +1,7 @@
 // Student WhatsApp flow: shop → menu/cart → name → now or later → confirm → Razorpay link.
 // Claude only maps free text to menu ids; code checks every id and computes every price.
 import { addLine, removeItem, setQty, priceCart, formatCart, CartError, lineLabel, type Cart, type CartLine } from './cart.ts';
-import { getSession, saveSession, setStudentName, studentName } from './db.ts';
+import { getSession, logChat, orderingPaused, saveSession, setStudentName, studentName } from './db.ts';
 import { type Menu, type MenuItem, priceLabel, titleCase, menuForModel } from './menu.ts';
 import { mentionsMoney, type Parsed } from './nlu.ts';
 import { alertAdmin, alertShopOrder, clock, type Ctx } from './notify.ts';
@@ -76,7 +76,10 @@ async function route(ctx: Ctx, phone: string, msg: Inbound, s: Session, now: num
 
   // A person is handling this chat: stay quiet unless the student asks for the bot again.
   if (s.humanUntil && now < s.humanUntil) {
-    if (!['menu', 'bot', 'order', 'hi', 'shops'].includes(lower) && !id) return;
+    if (!['menu', 'bot', 'order', 'hi', 'shops'].includes(lower) && !id) {
+      if (text) logChat(ctx.db, phone, 'in', text, now); // for the admin's chat inbox
+      return;
+    }
     s.humanUntil = null;
   }
   if (msg.kind === 'other') return wa.sendText(phone, 'Please type your order or tap the buttons. I can only read text and taps here.');
@@ -97,6 +100,14 @@ async function route(ctx: Ctx, phone: string, msg: Inbound, s: Session, now: num
         { id: 'keep', title: 'Keep it' },
       ]);
     }
+  }
+
+  // RushMeal paused by the admin: existing orders keep working, nothing new starts.
+  if (orderingPaused(ctx.db) && s.step !== 'payment') {
+    return wa.sendButtons(phone, "RushMeal isn't taking new orders right now. Orders you've already paid for are not affected. Please check back soon.", [
+      { id: 'status', title: 'My orders' },
+      { id: 'human', title: 'Talk to a person' },
+    ]);
   }
 
   // Unpaid order in progress: keep the student on the payment step.
@@ -277,6 +288,7 @@ async function orderAgain(ctx: Ctx, phone: string, s: Session, orderId: number, 
 
 async function handoff(ctx: Ctx, phone: string, s: Session, now: number) {
   s.humanUntil = now + HUMAN_MS;
+  logChat(ctx.db, phone, 'in', '(asked to talk to a person)', now);
   await alertAdmin(ctx, `Student +${phone} wants to talk to a person.`);
   return ctx.wa.sendText(phone, 'Sure, someone from RushMeal will reply here shortly. Type "menu" any time to order with me again.');
 }

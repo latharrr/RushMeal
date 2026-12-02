@@ -60,7 +60,7 @@ export function harness(start = ist('12:50')) {
     // Pays the order's current link the way the Razorpay webhook would.
     pay: async (orderId: number, eventId = `evt_${orderId}`, paymentId = `pay_${orderId}`) => {
       const o = getOrder(db, orderId)!;
-      const ev = { eventId, type: 'payment_link.paid', linkId: o.payment_link_id!, paymentId, amountPaidPaise: o.total * 100 };
+      const ev = { eventId, type: 'payment_link.paid', linkId: o.payment_link_id!, paymentId, amountPaidPaise: o.total * 100, at: h.now, feePaise: Math.round(o.total * 2.36) };
       const res = applyPaymentEvent(db, ev);
       await afterPayment(h.ctx, res.outcome, res.order, ev);
       return res;
@@ -78,6 +78,7 @@ export function harness(start = ist('12:50')) {
       refunds.push({ paymentId, amountPaise });
       return { id: `rfnd_${refunds.length}`, status: 'pending' };
     },
+    listRefunds: async (paymentId) => refunds.map((r, i) => ({ ...r, i })).filter((r) => r.paymentId === paymentId).map((r) => ({ id: `rfnd_${r.i + 1}`, status: 'processed', amountPaise: r.amountPaise })),
   };
   h.ctx = {
     db, wa, payments,

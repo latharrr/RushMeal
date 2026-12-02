@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { z } from 'zod';
 import { SESSION_MS, loginShop, loginThrottle, logout, normPhone, shopSession } from './auth.ts';
 import { priceLabel } from './menu.ts';
+import { audit } from './db.ts';
 import { clock, type Ctx } from './notify.ts';
 import { orderLines, type Order } from './orders.ts';
 import { CANCEL_REASONS, NO_SHOW_AFTER_MIN, applyShopAction } from './shop-actions.ts';
@@ -132,10 +133,11 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
       };
     });
     api.post('/menu', async (req, reply) => {
-      const { shop } = who(req);
+      const { user, shop } = who(req);
       const { itemId, available } = (req.body ?? {}) as { itemId?: unknown; available?: unknown };
       if (typeof itemId !== 'string' || typeof available !== 'boolean') return reply.code(400).send({ error: 'Bad request' });
       if (!setAvailable(ctx.db, shop.id, itemId, available)) return reply.code(404).send({ error: 'No such item' });
+      audit(ctx.db, `shop:${user.id}`, available ? 'item_on' : 'item_sold_out', shop.id, { itemId });
       return { ok: true };
     });
 
@@ -153,7 +155,7 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
       return { slots, defaultCap: shop.slot_capacity };
     });
     api.post('/slots', async (req, reply) => {
-      const { shop } = who(req);
+      const { user, shop } = who(req);
       const now = clock(ctx);
       const { slot, capacity } = (req.body ?? {}) as { slot?: unknown; capacity?: unknown };
       const okCap = capacity === null || (Number.isInteger(capacity) && (capacity as number) >= 0 && (capacity as number) <= 50);
@@ -163,6 +165,7 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
         return reply.code(400).send({ error: 'Pick a slot from today that has not passed' });
       }
       setSlotCap(ctx.db, shop.id, s, capacity as number | null);
+      audit(ctx.db, `shop:${user.id}`, 'slot_capacity', shop.id, { slot: s, capacity });
       return { ok: true, cap: slotCapacity(ctx.db, shop, s), used: slotUsed(ctx.db, shop.id, s) };
     });
 
@@ -177,6 +180,7 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
       if (changes.prep_presets) changes.prep_presets = JSON.stringify([...new Set(changes.prep_presets as number[])].sort((a, b) => a - b));
       const cols = Object.keys(changes);
       // status != 'killed': a shop can pause itself, never undo RushMeal's kill switch.
+      if (cols.length) audit(ctx.db, `shop:${user.id}`, 'shop_settings', shop.id, body.data);
       if (cols.length) ctx.db.prepare(`UPDATE shops SET ${cols.map((c) => `${c} = @${c}`).join(', ')} WHERE id = @id AND status != 'killed'`).run({ ...changes, id: shop.id });
       return { ok: true, shop: shopInfo(getShop(ctx.db, shop.id)!, clock(ctx)) };
     });

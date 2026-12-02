@@ -1,6 +1,7 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { handleInbound, type Inbound } from './bot.ts';
 import { loadConfig, type Config } from './config.ts';
+import { registerAdmin } from './admin.ts';
 import { registerDashboard } from './dashboard.ts';
 import { claimEvent, openDb, touchStudent } from './db.ts';
 import { createNlu } from './nlu.ts';
@@ -113,6 +114,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
       linkId: String(link.id),
       paymentId: body?.payload?.payment?.entity?.id ?? null,
       amountPaidPaise: Number(link.amount_paid ?? body?.payload?.payment?.entity?.amount),
+      feePaise: Number.isInteger(body?.payload?.payment?.entity?.fee) ? body.payload.payment.entity.fee : null,
     };
     const res = applyPaymentEvent(ctx.db, ev);
     app.log.info({ eventId, event: body.event, outcome: res.outcome, order: res.order?.number }, 'razorpay event');
@@ -121,6 +123,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   });
 
   registerDashboard(app, ctx);
+  registerAdmin(app, cfg.admin, ctx);
   return app;
 }
 

@@ -22,6 +22,14 @@ export function openDb(file: string): DB {
       slot_minutes INTEGER NOT NULL DEFAULT 10 CHECK (slot_minutes IN (5,10,15,20,30,60)),
       slot_capacity INTEGER NOT NULL DEFAULT 6 CHECK (slot_capacity >= 0),
       sort INTEGER NOT NULL DEFAULT 0,
+      -- RushMeal's fee: none, a % of each sale (basis points, 500 = 5%), or a flat monthly amount in rupees.
+      -- Nothing is charged before fee_free_until (IST yyyy-mm-dd; null = no free period).
+      fee_mode TEXT NOT NULL DEFAULT 'none' CHECK (fee_mode IN ('none','percent','monthly')),
+      fee_percent_bps INTEGER NOT NULL DEFAULT 0 CHECK (fee_percent_bps BETWEEN 0 AND 5000),
+      fee_monthly INTEGER NOT NULL DEFAULT 0 CHECK (fee_monthly >= 0),
+      fee_free_until TEXT,
+      gateway_fee_payer TEXT NOT NULL DEFAULT 'rushmeal' CHECK (gateway_fee_payer IN ('rushmeal','shop')),
+      payout_details TEXT NOT NULL DEFAULT '', -- UPI id or bank account, for the payouts CSV
       created_at INTEGER NOT NULL
     );
     -- Category id is its path ("indian.combo_meals"); the parent is the id minus its last part.
@@ -72,6 +80,7 @@ export function openDb(file: string): DB {
       expires_at INTEGER,
       paid_at INTEGER,
       payment_id TEXT,
+      gateway_fee_paise INTEGER,   -- Razorpay's fee + tax on the payment, when the webhook tells us
       accepted_at INTEGER,
       ready_at INTEGER,
       collected_at INTEGER,
@@ -154,6 +163,48 @@ export function openDb(file: string): DB {
       expires_at INTEGER NOT NULL,
       created_at INTEGER NOT NULL
     );
+    -- Money owed to shops, in paise, signed. Written once per event (ref is unique), never edited;
+    -- a payout claims every unpaid entry up to its date, so late refunds land in the next payout.
+    CREATE TABLE IF NOT EXISTS ledger_entries (
+      id INTEGER PRIMARY KEY,
+      shop_id INTEGER NOT NULL REFERENCES shops(id),
+      order_id INTEGER REFERENCES orders(id),
+      kind TEXT NOT NULL CHECK (kind IN ('sale','platform_fee','fee_reversal','monthly_fee','gateway_fee','refund','adjustment')),
+      amount_paise INTEGER NOT NULL,
+      entry_date TEXT NOT NULL,    -- IST yyyy-mm-dd the money moved
+      ref TEXT NOT NULL UNIQUE,
+      note TEXT,
+      payout_id INTEGER REFERENCES payouts(id),
+      created_at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS ledger_unpaid ON ledger_entries(shop_id, payout_id, entry_date);
+    CREATE TABLE IF NOT EXISTS payouts (
+      id INTEGER PRIMARY KEY,
+      shop_id INTEGER NOT NULL REFERENCES shops(id),
+      upto_date TEXT NOT NULL,
+      amount_paise INTEGER NOT NULL CHECK (amount_paise > 0),
+      reference TEXT NOT NULL,     -- UTR / UPI ref of the bank transfer
+      paid_by TEXT NOT NULL,
+      paid_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS audit_log (
+      id INTEGER PRIMARY KEY,
+      actor TEXT NOT NULL,         -- admin | shop:<user id> | system
+      action TEXT NOT NULL,
+      target TEXT,
+      data TEXT,
+      at INTEGER NOT NULL
+    );
+    -- Talk-to-a-person: what the student wrote while the bot was quiet, and the admin's replies.
+    CREATE TABLE IF NOT EXISTS chat_messages (
+      id INTEGER PRIMARY KEY,
+      phone TEXT NOT NULL,
+      dir TEXT NOT NULL CHECK (dir IN ('in','out')),
+      text TEXT NOT NULL,
+      at INTEGER NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS chat_phone ON chat_messages(phone, at);
+    CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS webhook_events (
       source TEXT NOT NULL,
       event_id TEXT NOT NULL,
@@ -193,3 +244,15 @@ export function saveSession(db: DB, phone: string, session: unknown) {
   db.prepare(`INSERT INTO students (phone, session) VALUES (?, ?)
     ON CONFLICT(phone) DO UPDATE SET session = excluded.session`).run(phone, JSON.stringify(session));
 }
+
+export const audit = (db: DB, actor: string, action: string, target: string | number | null, data?: unknown, at = Date.now()) =>
+  db.prepare('INSERT INTO audit_log (actor, action, target, data, at) VALUES (?, ?, ?, ?, ?)')
+    .run(actor, action, target === null ? null : String(target), data === undefined ? null : JSON.stringify(data), at);
+
+// Admin's switch for all ordering (existing orders, payments and the shops' dashboards keep working).
+export const orderingPaused = (db: DB) => (db.prepare("SELECT value FROM settings WHERE key = 'ordering_paused'").get() as { value: string } | undefined)?.value === '1';
+export const setOrderingPaused = (db: DB, paused: boolean) =>
+  db.prepare("INSERT INTO settings (key, value) VALUES ('ordering_paused', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value").run(paused ? '1' : '0');
+
+export const logChat = (db: DB, phone: string, dir: 'in' | 'out', text: string, at = Date.now()) =>
+  db.prepare('INSERT INTO chat_messages (phone, dir, text, at) VALUES (?, ?, ?, ?)').run(phone, dir, text.slice(0, 2000), at);

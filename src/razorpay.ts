@@ -19,6 +19,7 @@ export interface Payments {
   fetchLink(id: string): Promise<PaymentLink>;
   cancelLink(id: string): Promise<PaymentLink>;
   refund(paymentId: string, amountPaise: number, notes: Record<string, string>): Promise<{ id: string; status: string }>;
+  listRefunds(paymentId: string): Promise<{ id: string; status: string; amountPaise: number }[]>;
 }
 
 export function createRazorpay(cfg: { keyId: string; keySecret: string; live: boolean }): Payments {
@@ -68,6 +69,10 @@ export function createRazorpay(cfg: { keyId: string; keySecret: string; live: bo
         body: JSON.stringify({ amount: amountPaise, speed: 'normal', notes }),
       });
       return { id: String(body.id), status: String(body.status) };
+    },
+    listRefunds: async (paymentId) => {
+      const body = await raw(`/payments/${encodeURIComponent(paymentId)}/refunds`);
+      return ((body.items ?? []) as any[]).map((r) => ({ id: String(r.id), status: String(r.status), amountPaise: Number(r.amount) }));
     },
   };
 }

@@ -99,3 +99,24 @@ export const menuForModel = (menu: Menu, soldOut: Set<string>) =>
     .filter((i) => !soldOut.has(i.id))
     .map((i) => `${i.id} | ${i.name}${i.sizes ? ` | sizes: ${i.sizes.join(',')}` : ''}${i.choices ? ` | choice: ${i.choices.join('/')}` : ''}`)
     .join('\n');
+
+// Menu from a spreadsheet export: "category,name,price" per row (a header row is skipped). A sized
+// price is written "regular=150;family=250". Returns the same JSON shape buildMenu takes.
+export function menuFromCsv(text: string): { menu: Record<string, { name: string; price: Price }[]> } {
+  const menu: Record<string, { name: string; price: Price }[]> = {};
+  text.split(/\r?\n/).forEach((line, i) => {
+    if (!line.trim()) return;
+    const cells = [...line.matchAll(/(?:^|,)(?:"((?:[^"]|"")*)"|([^,]*))/g)].map((m) => (m[1] ?? m[2] ?? '').replace(/""/g, '"').trim());
+    const [category, name, priceText] = cells;
+    if (i === 0 && /^category$/i.test(category)) return;
+    if (!category || !name || !priceText) throw new Error(`Line ${i + 1}: need category, name and price`);
+    const price: Price = priceText.includes('=')
+      ? Object.fromEntries(priceText.split(';').map((p) => {
+          const [size, rs] = p.split('=').map((x) => x.trim());
+          return [slug(size), Number(rs)];
+        }))
+      : Number(priceText);
+    (menu[slug(category)] ??= []).push({ name, price });
+  });
+  return { menu };
+}

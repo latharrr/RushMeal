@@ -40,12 +40,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       linkMinutes: Number(env.PAYMENT_LINK_MINUTES ?? 20),
     },
     claudeModel: env.CLAUDE_MODEL ?? 'claude-haiku-5-5',
+    // Super admin at /admin. No hash = admin login is off. npm run admin-password makes both values.
+    admin: { passwordHash: env.ADMIN_PASSWORD_HASH?.trim() ?? '', totpSecret: env.ADMIN_TOTP_SECRET?.trim() || null },
   };
   if (!env.ANTHROPIC_API_KEY) missing.push('ANTHROPIC_API_KEY');
   if (missing.length) throw new Error(`Missing env: ${missing.join(', ')}`);
   // Live money only when the flag is flipped, and never with mismatched keys.
   const prefix = live ? 'rzp_live_' : 'rzp_test_';
   if (!cfg.razorpay.keyId.startsWith(prefix)) throw new Error(`PAYMENTS_LIVE=${live} needs a ${prefix} key`);
+  if (live && cfg.admin.passwordHash && !cfg.admin.totpSecret) throw new Error('Live payments need ADMIN_TOTP_SECRET (admin 2-step login)');
   if (cfg.razorpay.linkMinutes < 15) throw new Error('PAYMENT_LINK_MINUTES must be >= 15 (Razorpay minimum)');
   return cfg;
 }

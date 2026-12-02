@@ -3,7 +3,7 @@
 WhatsApp-first food pre-order and pickup for LPU campus shops. Students order and pay in WhatsApp,
 pick **Now** or a ready time later today, and collect with a short pickup code.
 
-Status: milestone 3 of 7 (shop dashboard). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
+Status: milestone 4 of 7 (super admin). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
 Not deployed. Full setup docs (Meta, Razorpay, templates, deploy) arrive with milestone 7.
 
 ## Run locally
@@ -37,6 +37,30 @@ order's start time), student "leave now" 10 min before ready, shop "running late
 
 Webhooks: `POST /webhooks/whatsapp` (Meta, `X-Hub-Signature-256`) and `POST /webhooks/razorpay`
 (events: `payment_link.paid`, `payment_link.expired`, `payment.failed`, `refund.processed`, `refund.failed`).
+
+## Admin
+
+`/admin`. Set it up once: `npm run admin-password` prints `ADMIN_PASSWORD_HASH` and `ADMIN_TOTP_SECRET` for `.env`;
+add the secret to an authenticator app. Live payments refuse to start without the 2-step secret.
+
+- **Overview**: today's orders and sales per shop, orders not accepted for 10+ min, failed refunds, people waiting.
+  The header button pauses all new ordering (paid orders and shop dashboards keep working).
+- **Orders**: search by RM number or phone; cancel & refund, or refund part (a missing item) without changing the order.
+- **Refunds**: failed refunds with Retry. Retry first asks Razorpay whether a refund already went through, so it never pays twice.
+- **Payouts**: what each shop is owed up to a finished day, "Mark paid" with the UTR, CSVs (due, paid, full ledger).
+- **Shops**: add a shop (starts paused, first month fee-free), settings and fees, logins, menu import (JSON or CSV
+  `category,name,price` with sized prices as `regular=150;family=250`), ledger adjustments, pause and kill switch.
+- **Chats**: what students wrote after "talk to a person", reply as RushMeal, hand back to the bot.
+- **Audit**: every admin action and every shop setting, sold-out and capacity change.
+
+### Money
+
+The ledger is written when money moves and never edited (paise, signed):
+sale on payment; RushMeal's fee (a % of each sale, or a flat monthly fee charged on the month's first sale) unless
+before the shop's free-until date; Razorpay's fee only if the shop is set to pay it (default: RushMeal pays);
+refunds of the order's own payment, with the % fee given back on a full refund. Extra payments that are auto-refunded
+never touch a shop's ledger. A payout takes every unpaid entry up to a finished day, so a late refund comes off
+the next payout. A shop whose balance is negative carries it forward.
 
 ## Rules the code enforces
 

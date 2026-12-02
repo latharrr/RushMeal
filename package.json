@@ -11,6 +11,7 @@
     "dev": "node --watch --env-file=.env src/server.ts",
     "seed": "node src/seed.ts",
     "shop-user": "node src/shop-user.ts",
+    "admin-password": "node src/admin-password.ts",
     "test": "LOG_LEVEL=silent node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

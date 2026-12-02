@@ -1,6 +1,6 @@
 // Shop logins: phone + password (scrypt), server-side sessions so a logout, a removed user or a killed
 // shop ends access straight away.
-import { createHash, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
+import { createHash, createHmac, randomBytes, scryptSync, timingSafeEqual } from 'node:crypto';
 import type { DB } from './db.ts';
 import type { Shop } from './shops.ts';
 
@@ -86,3 +86,47 @@ export function loginThrottle(max = { phone: 5, ip: 20 }, windowMs = 15 * 60 * 1
     clear: (phone: string) => fails.delete(`p:${phone}`),
   };
 }
+
+// ---- super admin: password hash (+ optional TOTP secret) from env, 12 h server-side session ----
+export const ADMIN_SESSION_MS = 12 * 60 * 60 * 1000;
+
+const B32 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+export function base32Decode(s: string): Buffer {
+  let bits = 0;
+  let value = 0;
+  const out: number[] = [];
+  for (const ch of s.toUpperCase().replace(/[\s=]/g, '')) {
+    const i = B32.indexOf(ch);
+    if (i < 0) throw new Error('bad base32');
+    value = (value << 5) | i;
+    bits += 5;
+    if (bits >= 8) {
+      out.push((value >>> (bits - 8)) & 0xff);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(out);
+}
+export const newTotpSecret = () => [...randomBytes(20)].map((b) => B32[b & 31]).join('');
+
+// RFC 6238: 6 digits, 30 s steps, SHA-1 (what Google Authenticator and friends use).
+export function totp(secret: string, at = Date.now(), step = 0): string {
+  const counter = Buffer.alloc(8);
+  counter.writeBigUInt64BE(BigInt(Math.floor(at / 30_000) + step));
+  const h = createHmac('sha1', base32Decode(secret)).update(counter).digest();
+  const o = h[h.length - 1] & 0xf;
+  return String((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000).padStart(6, '0');
+}
+// One step either side allows for phone clock drift.
+export const validTotp = (secret: string, code: string, at = Date.now()) =>
+  /^\d{6}$/.test(code) && [-1, 0, 1].some((st) => timingSafeEqual(Buffer.from(totp(secret, at, st)), Buffer.from(code)));
+
+export function loginAdmin(db: DB, cfg: { passwordHash: string; totpSecret: string | null }, password: string, code: string, now = Date.now()): string | null {
+  const ok = verifyPassword(password, cfg.passwordHash || DUMMY_HASH);
+  if (!cfg.passwordHash || !ok || (cfg.totpSecret && !validTotp(cfg.totpSecret, code, now))) return null;
+  const token = randomBytes(32).toString('base64url');
+  db.prepare('INSERT INTO sessions (token_hash, role, user_id, expires_at, created_at) VALUES (?, ?, 0, ?, ?)').run(tokenHash(token), 'admin', now + ADMIN_SESSION_MS, now);
+  return token;
+}
+export const adminSession = (db: DB, token: string | undefined, now = Date.now()) =>
+  !!token && token.length <= 100 && !!db.prepare("SELECT 1 FROM sessions WHERE token_hash = ? AND role = 'admin' AND expires_at > ?").get(tokenHash(token), now);

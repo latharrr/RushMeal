@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RushMeal · Admin</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body class="admin">
+<header class="bar">
+  <strong id="shop-name">RushMeal admin</strong>
+  <span id="conn" class="small muted" role="status"></span>
+  <button id="ordering-btn" class="pill-btn" aria-pressed="false">…</button>
+  <button id="logout" class="ghost">Log out</button>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="overview" aria-selected="true">Overview</button>
+  <button role="tab" data-tab="orders" aria-selected="false">Orders</button>
+  <button role="tab" data-tab="refunds" aria-selected="false">Refunds <span id="b-refunds" class="badge" hidden></span></button>
+  <button role="tab" data-tab="payouts" aria-selected="false">Payouts</button>
+  <button role="tab" data-tab="shops" aria-selected="false">Shops</button>
+  <button role="tab" data-tab="chats" aria-selected="false">Chats <span id="b-chats" class="badge" hidden></span></button>
+  <button role="tab" data-tab="audit" aria-selected="false">Audit</button>
+</nav>
+<main>
+  <section id="tab-overview"></section>
+  <section id="tab-orders" hidden>
+    <form id="order-search" class="row" role="search">
+      <label for="q" class="sr">Order number or phone</label>
+      <input id="q" placeholder="RM1001 or phone number">
+      <button class="primary">Search</button>
+    </form>
+    <div id="order-list"></div>
+    <div id="order-detail"></div>
+  </section>
+  <section id="tab-refunds" hidden>
+    <div class="row">
+      <label for="refund-filter" class="sr">Status</label>
+      <select id="refund-filter">
+        <option value="failed">Failed</option><option value="queued">Queued</option><option value="sent">Sent</option>
+        <option value="processed">Processed</option><option value="all">All</option>
+      </select>
+    </div>
+    <div id="refund-list"></div>
+  </section>
+  <section id="tab-payouts" hidden>
+    <form id="payout-form" class="row">
+      <label>Pay everything up to <input id="upto" type="date" required></label>
+      <button class="ghost">Show</button>
+    </form>
+    <p class="small"><a id="csv-pending" href="#">Download due (CSV)</a> · <a id="csv-ledger" href="/admin/api/ledger.csv">Ledger, last 30 days (CSV)</a> · <a href="/admin/api/payouts/history.csv">Paid payouts (CSV)</a></p>
+    <div id="payout-list"></div>
+    <h2>Recent payouts</h2>
+    <div id="payout-recent"></div>
+  </section>
+  <section id="tab-shops" hidden>
+    <details class="card"><summary><strong>Add a shop</strong></summary><div id="new-shop"></div></details>
+    <div id="shop-list"></div>
+  </section>
+  <section id="tab-chats" hidden><div id="chat-list"></div></section>
+  <section id="tab-audit" hidden><div id="audit-list"></div></section>
+</main>
+<script src="/admin/admin.js"></script>
+</body>
+</html>

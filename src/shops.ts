@@ -16,6 +16,12 @@ export interface Shop {
   slot_minutes: number;
   slot_capacity: number;
   sort: number;
+  fee_mode: 'none' | 'percent' | 'monthly';
+  fee_percent_bps: number;
+  fee_monthly: number;
+  fee_free_until: string | null;
+  gateway_fee_payer: 'rushmeal' | 'shop';
+  payout_details: string;
   created_at: number;
 }
 
@@ -30,7 +36,10 @@ export const openAt = (shop: Shop, ms: number) => isOpen(shop.open_hours, TZ, ne
 
 export type ShopInput = Partial<Omit<Shop, 'id' | 'created_at'>> & Pick<Shop, 'slug' | 'name' | 'owner_phone'>;
 
-const SHOP_COLS = ['name', 'status', 'open_hours', 'prep_presets', 'default_prep_min', 'busy_extra_min', 'slot_minutes', 'slot_capacity', 'sort'] as const;
+const SHOP_COLS = [
+  'name', 'status', 'open_hours', 'prep_presets', 'default_prep_min', 'busy_extra_min', 'slot_minutes', 'slot_capacity', 'sort',
+  'fee_mode', 'fee_percent_bps', 'fee_monthly', 'fee_free_until', 'gateway_fee_payer', 'payout_details',
+] as const;
 
 export function upsertShop(db: DB, s: ShopInput): Shop {
   isOpen(s.open_hours ?? '11:00-23:00', TZ); // throws on a bad hours spec

@@ -1,6 +1,7 @@
 import { randomInt } from 'node:crypto';
 import type { DB } from './db.ts';
 import { claimEvent } from './db.ts';
+import { recordSale } from './ledger.ts';
 import { getShop } from './shops.ts';
 import { hasRoom } from './slots.ts';
 
@@ -50,6 +51,7 @@ export interface Order {
   expires_at: number | null;
   paid_at: number | null;
   payment_id: string | null;
+  gateway_fee_paise: number | null;
   accepted_at: number | null;
   ready_at: number | null;
   collected_at: number | null;
@@ -193,6 +195,8 @@ export interface PaymentEvent {
   paymentId?: string | null;
   amountPaidPaise?: number | null;
   source?: 'razorpay' | 'sweep';
+  feePaise?: number | null; // Razorpay's fee + tax, from the payment entity
+  at?: number;
 }
 
 // Runs once per event id (Razorpay webhook or the sweeper). Only a verified payment for the exact
@@ -231,12 +235,15 @@ export function applyPaymentEvent(db: DB, ev: PaymentEvent): { outcome: PaymentO
     }
     // An old link paid after a new one was issued still counts: money arrived for this exact amount.
     // A late payment on an expired order is accepted even if its slot refilled (one over cap beats refusing money).
+    const at = ev.at ?? Date.now();
     const paid = transition(db, order.id, 'paid', ev.source ?? 'razorpay', {
-      paid_at: Date.now(),
+      paid_at: at,
       payment_id: ev.paymentId ?? null,
+      gateway_fee_paise: Number.isInteger(ev.feePaise) ? ev.feePaise : null,
       pickup_code: newPickupCode(db, order.shop_id, order.service_date),
       ...(current ? {} : { payment_link_id: ev.linkId }),
     });
+    if (paid) recordSale(db, paid, at);
     return paid ? { outcome: 'paid' as const, order: paid } : { outcome: 'ignored' as const, order };
   })();
 }
