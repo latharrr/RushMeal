@@ -50,7 +50,7 @@ test('full lifecycle: hi → shop → menu → pay (signed webhook) → accept �
   m = await h.tap('when:now');
   assert.match(m.body, /Demo Pizza Oven · Pickup\nReady in ~20 min\nName: Asha Verma[\s\S]*Total: ₹250/);
   m = await h.tap('confirm');
-  assert.match(m.body, /Pay \*₹250\*.*\nhttps:\/\/rzp\.io\/l\/1/);
+  assert.match(m.body, /Pay \*₹250\*.*\nhttps:\/\/app\.test\/pay\/1\.\d+\.[\w-]+/);
   assert.equal(h.links[0].amountPaise, 25000);
   const o = h.lastOrder();
   assert.equal(o.state, 'awaiting_payment');

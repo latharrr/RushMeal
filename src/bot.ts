@@ -4,6 +4,7 @@ import { addLine, removeItem, setQty, priceCart, formatCart, CartError, lineLabe
 import { getSession, logChat, orderingPaused, saveSession, setStudentName, studentName } from './db.ts';
 import { type Menu, type MenuItem, priceLabel, titleCase, menuForModel } from './menu.ts';
 import { mentionsMoney, type Parsed } from './nlu.ts';
+import { signLink } from './links.ts';
 import { alertAdmin, alertShopOrder, clock, studentLink, type Ctx } from './notify.ts';
 import {
   activeOrders, attachPaymentLink, createOrder, getOrder, lastPaidOrder, logEvent, orderLines, paymentAttempts, transition,
@@ -652,9 +653,10 @@ async function sendPaymentLink(ctx: Ctx, phone: string, order: Order, now: numbe
       expireBy: Math.floor(now / 1000) + ctx.linkMinutes * 60,
       orderId: order.id,
     });
-    const updated = attachPaymentLink(ctx.db, order.id, { id: link.id, url: link.url, amountPaise: order.total * 100, expiresAt: now + ctx.linkMinutes * MIN });
+    const payUrl = ctx.appUrl && ctx.linkSecret ? `${ctx.appUrl}/pay/${signLink(ctx.linkSecret, 'pay', order.id, now, ctx.linkMinutes * MIN)}` : link.url;
+    const updated = attachPaymentLink(ctx.db, order.id, { id: link.id, url: payUrl, amountPaise: order.total * 100, expiresAt: now + ctx.linkMinutes * MIN });
     if (!updated) throw new Error(`order ${order.number} not in a payable state`);
-    return ctx.wa.sendButtons(phone, `Order *${order.number}* placed. Pay *₹${order.total}* here (valid ${ctx.linkMinutes} min):\n${link.url}\n\nThe shop gets your order as soon as payment is confirmed.`, [
+    return ctx.wa.sendButtons(phone, `Order *${order.number}* placed. Pay *₹${order.total}* here (valid ${ctx.linkMinutes} min):\n${payUrl}\n\nThe shop gets your order as soon as payment is confirmed.`, [
       { id: `cancelorder:${order.id}`, title: 'Cancel order' },
     ]);
   } catch (err) {

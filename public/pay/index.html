@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9480f">
+<meta name="robots" content="noindex">
+<title>RushMeal · Pay</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body>
+<header class="bar"><strong>RushMeal</strong></header>
+<main>
+  <section class="card" style="margin-top:16px;padding:20px;border:1px solid var(--line);border-radius:14px;background:var(--card)">
+    <p class="muted small" id="shop">&nbsp;</p>
+    <h1 id="title" style="margin:4px 0 2px">Loading…</h1>
+    <p id="amount" style="font-size:2rem;font-weight:700;margin:4px 0 16px"></p>
+    <p id="msg" class="muted" role="status" aria-live="polite"></p>
+    <button id="pay" class="primary big" hidden>Pay now</button>
+    <p><a id="wa" hidden>Back to WhatsApp</a></p>
+  </section>
+  <p class="muted small" style="text-align:center;margin-top:16px">Secure payment by Razorpay. UPI, cards and netbanking.</p>
+</main>
+<script src="/pay.js"></script>
+</body>
+</html>

@@ -11,6 +11,7 @@ import { createRazorpay } from './razorpay.ts';
 import { applyRefundEvent } from './refunds.ts';
 import { handleRiderReply } from './riders.ts';
 import { registerRiderPage } from './rider-page.ts';
+import { registerPayPage } from './pay-page.ts';
 import { registerStudentPage } from './student-page.ts';
 import { handleOwnerReply } from './shop-actions.ts';
 import { timersOnce } from './timers.ts';
@@ -23,7 +24,7 @@ declare module 'fastify' {
   }
 }
 
-export const redactUrl = (url: string) => url.split('?')[0].replace(/^\/(s|rider)\/(api\/)?[^/]+/, '/$1/$2[link]');
+export const redactUrl = (url: string) => url.split('?')[0].replace(/^\/(s|rider|pay)\/(api\/)?[^/]+/, '/$1/$2[link]');
 
 export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   const app = Fastify({
@@ -117,11 +118,15 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
       return reply.send('ok');
     }
 
-    const link = body?.payload?.payment_link?.entity;
+    // Standard Checkout orders: order.paid carries the order, payment.failed only the payment (with its order_id).
+    const pay = body?.payload?.payment?.entity;
+    const link = body?.payload?.payment_link?.entity ?? body?.payload?.order?.entity ?? (pay?.order_id ? { id: pay.order_id } : null);
     if (!link?.id) return reply.send('ignored');
+    const type = body.event === 'order.paid' ? 'payment_link.paid' : String(body.event);
+    if (type !== 'payment_link.paid' && type !== 'payment_link.expired' && type !== 'payment.failed') return reply.send('ignored');
     const ev = {
       eventId,
-      type: String(body.event),
+      type,
       linkId: String(link.id),
       paymentId: body?.payload?.payment?.entity?.id ?? null,
       amountPaidPaise: Number(link.amount_paid ?? body?.payload?.payment?.entity?.amount),
@@ -136,6 +141,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   registerDashboard(app, ctx);
   registerAdmin(app, cfg.admin, ctx);
   registerRiderPage(app, ctx);
+  registerPayPage(app, ctx, cfg.razorpay, cfg.wa.publicNumber);
   registerStudentPage(app, ctx, enqueue, cfg.wa.publicNumber); // student site shares the chat's per-phone queue
   return app;
 }

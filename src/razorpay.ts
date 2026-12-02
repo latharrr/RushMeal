@@ -1,4 +1,6 @@
-// Razorpay Payment Links over REST. Test mode: standard link (UPI-only links are live-mode only).
+// Razorpay over REST. A "link" here is a Razorpay Order that the student pays on our own /pay page with Standard
+// Checkout (UPI apps open directly on a phone). The names createLink/fetchLink/cancelLink are kept so orders, the
+// webhook and the sweeper did not have to change; the id is the Razorpay order id (order_...).
 export interface PaymentLink {
   id: string;
   url: string;
@@ -44,25 +46,34 @@ export function createRazorpay(cfg: { keyId: string; keySecret: string; live: bo
     };
   };
   return {
-    createLink: (i) =>
-      call('/payment_links', {
+    createLink: async (i) => {
+      const body = await raw('/orders', {
         method: 'POST',
         body: JSON.stringify({
           amount: i.amountPaise,
           currency: 'INR',
-          accept_partial: false,
-          ...(cfg.live ? { upi_link: true } : {}),
-          expire_by: i.expireBy,
-          reference_id: i.referenceId,
-          description: i.description.slice(0, 2048),
-          customer: { name: i.name, contact: `+${i.phone}` },
-          notify: { sms: false, email: false },
-          reminder_enable: false,
-          notes: { order_id: String(i.orderId) },
+          receipt: i.referenceId.slice(0, 40),
+          payment_capture: 1,
+          notes: { order_id: String(i.orderId), description: i.description.slice(0, 200) },
         }),
-      }),
-    fetchLink: (id) => call(`/payment_links/${encodeURIComponent(id)}`),
-    cancelLink: (id) => call(`/payment_links/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: '{}' }),
+      });
+      return { id: body.id as string, url: '', status: 'created', amountPaidPaise: 0, paymentId: null };
+    },
+    // Orders have no expiry of their own: RushMeal's timer decides, and the sweeper only asks after that.
+    fetchLink: async (id) => {
+      // Orders made before this change were Payment Links (plink_...): keep asking Razorpay about those the old way.
+      if (id.startsWith('plink_')) {
+        const b = await raw(`/payment_links/${encodeURIComponent(id)}`);
+        return { id: b.id as string, url: b.short_url as string, status: b.status as string, amountPaidPaise: b.amount_paid as number | undefined, paymentId: (b.payments?.find((p: any) => p.status === 'captured') ?? b.payments?.[0])?.payment_id ?? null };
+      }
+      const o = await raw(`/orders/${encodeURIComponent(id)}`);
+      if (o.status !== 'paid') return { id, url: '', status: 'expired', amountPaidPaise: o.amount_paid as number, paymentId: null };
+      const pays = await raw(`/orders/${encodeURIComponent(id)}/payments`);
+      const items = (pays.items ?? []) as any[];
+      return { id, url: '', status: 'paid', amountPaidPaise: o.amount_paid as number, paymentId: (items.find((p) => p.status === 'captured') ?? items[0])?.id ?? null };
+    },
+    // An unpaid order can't be cancelled at Razorpay. The /pay page refuses it, and a late payment is refunded.
+    cancelLink: async (id) => ({ id, url: '', status: 'cancelled' }),
     refund: async (paymentId, amountPaise, notes) => {
       const body = await raw(`/payments/${encodeURIComponent(paymentId)}/refund`, {
         method: 'POST',
