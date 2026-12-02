@@ -18,7 +18,7 @@ import { sendChoices, type Option } from './whatsapp.ts';
 
 export type Inbound = { kind: 'text'; text: string } | { kind: 'reply'; id: string } | { kind: 'other' };
 
-type Step = 'start' | 'ordering' | 'name' | 'when' | 'confirm' | 'payment';
+type Step = 'start' | 'ordering' | 'name' | 'mode' | 'block' | 'room' | 'when' | 'confirm' | 'payment';
 interface Session {
   step: Step;
   shopId: number | null;
@@ -30,9 +30,13 @@ interface Session {
   hinglish: boolean;
   humanUntil: number | null;
   stash: string | null; // first message typed before picking a shop
+  mode: 'pickup' | 'delivery' | null;
+  block: string | null;
+  room: number | null;
 }
 const fresh = (): Session => ({
   step: 'start', shopId: null, cart: [], pending: [], slot: null, scheduled: false, orderId: null, hinglish: false, humanUntil: null, stash: null,
+  mode: null, block: null, room: null,
 });
 
 // Everything one message needs about the student's current shop.
@@ -170,6 +174,29 @@ async function route(ctx: Ctx, phone: string, msg: Inbound, s: Session, now: num
   if (s.step === 'name') {
     if (!/^[\p{L} .'-]{1,40}$/u.test(text)) return wa.sendText(phone, 'Please type just your name (letters only, up to 40).');
     setStudentName(ctx.db, phone, text.replace(/\s+/g, ' '));
+    return askMode(v);
+  }
+  if (s.step === 'mode') {
+    if (id === 'mode:pickup' && v.shop.pickup_enabled) return (s.mode = 'pickup'), askWhen(v);
+    if (id === 'mode:delivery' && v.shop.delivery_enabled) return (s.mode = 'delivery'), askAddress(v);
+    if (/^deliver/i.test(text) && v.shop.delivery_enabled) return (s.mode = 'delivery'), askAddress(v);
+    if (/^pick/i.test(text) && v.shop.pickup_enabled) return (s.mode = 'pickup'), askWhen(v);
+    return askMode(v);
+  }
+  if (s.step === 'block') {
+    if (id === 'addr:same') return askWhen(v);
+    if (id === 'addr:new') return askBlock(v);
+    const block = parseBlock(JSON.parse(v.shop.delivery_blocks), id.startsWith('block:') ? id.slice(6) : text);
+    if (!block) return askBlock(v, true);
+    s.block = block;
+    s.step = 'room';
+    return wa.sendText(phone, `Block ${block}. Room number?`);
+  }
+  if (s.step === 'room') {
+    const room = parseRoom(text);
+    if (room === null) return wa.sendText(phone, 'Please send just your room number, like 512.');
+    s.room = room;
+    ctx.db.prepare('UPDATE students SET block = ?, room = ? WHERE phone = ?').run(s.block, room, phone);
     return askWhen(v);
   }
   if (s.step === 'when') {
@@ -456,7 +483,55 @@ function startCheckout(v: View) {
     v.s.step = 'name';
     return v.ctx.wa.sendText(v.phone, `${note ? `${note}\n\n` : ''}${formatCart(v.menu, v.s.cart)}\n\nWhat name should the shop call out?`);
   }
-  return askWhen(v, note);
+  return askMode(v, note);
+}
+
+// Pickup or delivery, when the shop does delivery. Delivery-only shops go straight to the address.
+function askMode(v: View, note = '') {
+  const { shop, s } = v;
+  if (!shop.delivery_enabled) return (s.mode = 'pickup'), askWhen(v, note);
+  if (!shop.pickup_enabled) return (s.mode = 'delivery'), askAddress(v);
+  s.step = 'mode';
+  return v.ctx.wa.sendButtons(v.phone, `${note ? `${note}\n\n` : ''}Pick it up from ${shop.name}, or have it delivered${shop.delivery_area ? ` (${shop.delivery_area})` : ''}?`, [
+    { id: 'mode:pickup', title: 'Pickup' },
+    { id: 'mode:delivery', title: shop.delivery_fee ? `Delivery ₹${shop.delivery_fee}` : 'Delivery (free)' },
+    { id: 'edit', title: 'Edit order' },
+  ]);
+}
+
+// Last address if it still fits this shop's blocks, else ask.
+function askAddress(v: View) {
+  const { ctx, phone, s, shop } = v;
+  const saved = ctx.db.prepare('SELECT block, room FROM students WHERE phone = ?').get(phone) as { block: string | null; room: number | null } | undefined;
+  if (saved?.block && saved.room && parseBlock(JSON.parse(shop.delivery_blocks), saved.block)) {
+    Object.assign(s, { step: 'block', block: saved.block, room: saved.room });
+    return ctx.wa.sendButtons(phone, `Deliver to Block ${saved.block}, Room ${saved.room}?`, [
+      { id: 'addr:same', title: 'Yes' },
+      { id: 'addr:new', title: 'Different room' },
+    ]);
+  }
+  return askBlock(v);
+}
+
+function askBlock(v: View, retry = false) {
+  const { ctx, phone, s, shop } = v;
+  Object.assign(s, { step: 'block', block: null, room: null });
+  const blocks = JSON.parse(shop.delivery_blocks) as string[];
+  const lead = `${retry ? `Sorry, ${shop.name} doesn't deliver there. ` : shop.delivery_area ? `${shop.name} delivers to ${shop.delivery_area}. ` : ''}Which block are you in?`;
+  if (blocks.length && blocks.length <= 10) return sendChoices(ctx.wa, phone, lead, blocks.map((b) => ({ id: `block:${b}`, title: `Block ${b}` })));
+  return ctx.wa.sendText(phone, `${lead}${blocks.length ? ` (${blocks.join(', ')})` : ' Like BH4 or 25.'}`);
+}
+
+// Known blocks: must be one of them. Otherwise 1-5 letters, digits or dashes, uppercased.
+export function parseBlock(blocks: string[], input: string): string | null {
+  const v = input.trim().toUpperCase().replace(/^BLOCK\s*/, '').replace(/\s+/g, '');
+  if (blocks.length) return blocks.find((b) => b.toUpperCase().replace(/\s+/g, '') === v) ?? null;
+  return /^[A-Z0-9-]{1,5}$/.test(v) ? v : null;
+}
+// A room number: digits only, 1 to 4 of them.
+export function parseRoom(input: string): number | null {
+  const v = input.trim().replace(/^room\s*/i, '');
+  return /^\d{1,4}$/.test(v) && Number(v) > 0 ? Number(v) : null;
 }
 
 function askWhen(v: View, note = '') {
@@ -517,9 +592,11 @@ function askConfirm(v: View) {
   if (s.slot === null || !s.cart.length) return startCheckout(v);
   s.step = 'confirm';
   const when = s.scheduled ? `Ready at *${fmtTime(s.slot)}*` : `Ready in ~${prepMinutes(shop)} min`;
+  const delivery = s.mode === 'delivery';
+  const where = delivery ? `Delivery to Block ${s.block}, Room ${s.room}` : 'Pickup';
   return v.ctx.wa.sendButtons(
     v.phone,
-    `Please check your order:\n\n${shop.name} · Pickup\n${when}\nName: ${studentName(v.ctx.db, v.phone)}\n\n${formatCart(v.menu, s.cart)}\n\nConfirm and pay?`,
+    `Please check your order:\n\n${shop.name} · ${where}\n${when}${delivery ? ', then delivered' : ''}\nName: ${studentName(v.ctx.db, v.phone)}\n\n${formatCart(v.menu, s.cart, delivery ? shop.delivery_fee : 0)}\n\nConfirm and pay?`,
     [{ id: 'confirm', title: 'Confirm & pay' }, { id: 'edit', title: 'Edit order' }, { id: 'cancel', title: 'Cancel' }],
   );
 }
@@ -546,8 +623,12 @@ async function placeOrder(v: View) {
     slot = ns.slot;
   }
 
-  const priced = priceCart(v.menu, s.cart);
+  // The shop may have changed its delivery settings since.
+  const delivery = s.mode === 'delivery';
+  if (delivery ? !shop.delivery_enabled || !s.block || !s.room : !shop.pickup_enabled) return askMode(v);
+  const priced = priceCart(v.menu, s.cart, delivery ? shop.delivery_fee : 0);
   const order = createOrder(ctx.db, {
+    type: delivery ? 'delivery' : 'pickup', block: delivery ? s.block : null, room: delivery ? s.room : null, deliveryFee: priced.deliveryFee,
     shopId: shop.id, phone, name, scheduledFor, slotStart: slot, visibleAt, serviceDate: istDate(slot), now,
     lines: priced.lines.map((l) => ({ item_id: l.itemId, label: l.label, size: l.size, choice: l.choice, qty: l.qty, unit: l.unit, amount: l.amount })),
     subtotal: priced.subtotal, total: priced.total,
@@ -634,6 +715,9 @@ async function studentCancel(ctx: Ctx, phone: string, s: Session, orderId: numbe
     if (!res.ok) return ctx.wa.sendText(phone, `${getShop(ctx.db, o.shop_id)!.name} just accepted *${o.number}*. Tap cancel again to ask them to cancel it.`);
     return;
   }
+  if ((o.state === 'accepted' || o.state === 'preparing') && o.type === 'delivery') {
+    return ctx.wa.sendText(phone, `${getShop(ctx.db, o.shop_id)!.name} has already started on *${o.number}* and a rider is lined up, so delivery orders can't be cancelled now. Need help? Type "talk to a person".`);
+  }
   if (o.state === 'accepted' || o.state === 'preparing') {
     if (o.cancel_requested_at) return ctx.wa.sendText(phone, `You've already asked the shop to cancel *${o.number}*. I'll tell you what they say.`);
     return ctx.wa.sendButtons(phone, `The shop has already started on *${o.number}*. Ask them to cancel it? They decide, and if they agree you get a full refund.`, [
@@ -648,7 +732,7 @@ async function requestCancel(ctx: Ctx, phone: string, orderId: number, now: numb
   const o = getOrder(ctx.db, orderId);
   if (!o || o.phone !== phone) return ctx.wa.sendText(phone, 'I could not find that order.');
   if (o.state === 'paid') return studentCancel(ctx, phone, fresh(), o.id);
-  if (o.state !== 'accepted' && o.state !== 'preparing') return ctx.wa.sendText(phone, `Order *${o.number}* is ${STATE_LABEL[o.state]}, so it can't be cancelled.`);
+  if ((o.state !== 'accepted' && o.state !== 'preparing') || o.type === 'delivery') return ctx.wa.sendText(phone, `Order *${o.number}* is ${STATE_LABEL[o.state]}, so it can't be cancelled.`);
   const asked = ctx.db.prepare("UPDATE orders SET cancel_requested_at = ?, updated_at = ? WHERE id = ? AND cancel_requested_at IS NULL AND state IN ('accepted','preparing')").run(now, now, o.id).changes === 1;
   if (asked) {
     logEvent(ctx.db, o.id, 'cancel_requested', { by: 'student' });

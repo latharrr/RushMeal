@@ -6,6 +6,7 @@ import { refundPayment } from './refunds.ts';
 import { getShop } from './shops.ts';
 import { MIN } from './time.ts';
 import { LEAVE_BEFORE_MIN } from './timers.ts';
+import { assignRider, markDelivered, markPicked, pingRider, tellRiderCancelled } from './riders.ts';
 
 export const NO_SHOW_AFTER_MIN = 30;
 export const CANCEL_REASONS = ['Item not available', 'Shop is closing', 'Too busy right now', 'Student asked to cancel'];
@@ -17,7 +18,10 @@ export type ShopAction =
   | { kind: 'no_show' }
   | { kind: 'cancel'; reason: string }
   | { kind: 'approve_cancel' }
-  | { kind: 'reject_cancel' };
+  | { kind: 'reject_cancel' }
+  | { kind: 'picked' } // delivery: handed to the rider
+  | { kind: 'delivered' }
+  | { kind: 'assign'; riderId: number };
 
 export type ActionResult = { ok: true; order: Order } | { ok: false; code: 400 | 404 | 409; error: string };
 
@@ -37,14 +41,23 @@ export async function applyShopAction(ctx: Ctx, shopId: number, orderId: number,
       const done = ctx.db.transaction(() => {
         if (!transition(ctx.db, o.id, 'accepted', by, { accepted_at: now })) return null;
         // Food due within the leave-now window: the accept message itself tells the student to come.
-        const leaveNow = readyBy - now <= LEAVE_BEFORE_MIN * MIN ? now : null;
+        const leaveNow = o.type === 'pickup' && readyBy - now <= LEAVE_BEFORE_MIN * MIN ? now : null;
         return transition(ctx.db, o.id, 'preparing', by, { ready_by: readyBy, cancel_requested_at: null, leave_sent_at: leaveNow });
       })();
       if (!done) return stale('accepted');
       await studentUpdate(ctx, done);
+      if (done.type === 'delivery') await assignRider(ctx, done);
       return { ok: true, order: done };
     }
     case 'ready': {
+      if (o.type === 'delivery') {
+        // Delivery food waits for the rider; the order moves on when it's picked up.
+        if (ctx.db.prepare("UPDATE orders SET ready_at = ?, updated_at = ? WHERE id = ? AND state = 'preparing' AND ready_at IS NULL").run(now, now, o.id).changes !== 1) return stale('marked ready');
+        logEvent(ctx.db, o.id, 'ready_for_rider', { by });
+        const after = getOrder(ctx.db, o.id)!;
+        await pingRider(ctx, after, 'Ready:');
+        return { ok: true, order: after };
+      }
       const done = transition(ctx.db, o.id, 'ready', by, { ready_at: now });
       if (!done) return stale('marked ready');
       await studentUpdate(ctx, done);
@@ -76,6 +89,15 @@ export async function applyShopAction(ctx: Ctx, shopId: number, orderId: number,
       if (!['accepted', 'preparing'].includes(o.state)) return stale('cancelled');
       return cancelPaid(ctx, o, 'Cancelled at your request', by);
     }
+    case 'picked':
+      return markPicked(ctx, o, by);
+    case 'delivered':
+      return markDelivered(ctx, o, by);
+    case 'assign': {
+      if (o.type !== 'delivery' || o.state !== 'preparing') return fail(409, `${o.number} isn't waiting for a rider`);
+      const rider = await assignRider(ctx, o, a.riderId);
+      return rider ? { ok: true, order: getOrder(ctx.db, o.id)! } : fail(404, 'No such active rider');
+    }
     case 'reject_cancel': {
       if (!o.cancel_requested_at) return fail(409, `${o.number} has no cancel request`);
       ctx.db.prepare('UPDATE orders SET cancel_requested_at = NULL, updated_at = ? WHERE id = ?').run(now, o.id);
@@ -94,11 +116,12 @@ export async function cancelPaid(ctx: Ctx, o: Order, reason: string, by: string)
   if (!done) return fail(409, `${o.number} is ${STATE_LABEL[o.state]} and can't be cancelled now`);
   if (done.paid_at && done.payment_id) await refundPayment(ctx, done, done.payment_id, done.total * 100, reason, by);
   await studentUpdate(ctx, done);
+  if (done.type === 'delivery') await tellRiderCancelled(ctx, done);
   if (by.startsWith('student')) await alertShop(ctx, getShop(ctx.db, o.shop_id)!, `Order ${o.number} was cancelled by the student before you accepted it (${itemsLine(ctx, o)}).`);
   return { ok: true, order: done };
 }
 
-const HEADLINE: Partial<Record<string, string>> = { accept: 'Accepted', ready: 'Marked ready:', collected: 'Collected:', cancel: 'Cancelled:', approve: 'Cancelled:', reject: 'Kept' };
+const HEADLINE: Partial<Record<string, string>> = { accept: 'Accepted', ready: 'Marked ready:', collected: 'Collected:', picked: 'Handed over:', delivered: 'Delivered:', cancel: 'Cancelled:', approve: 'Cancelled:', reject: 'Kept' };
 
 // A tap on an owner's WhatsApp button: "act:<orderId>:<verb>[:<arg>]". Honoured only from the order's
 // shop owner number, then it goes through the same applyShopAction as the dashboard.
@@ -118,6 +141,8 @@ export async function handleOwnerReply(ctx: Ctx, phone: string, id: string) {
       break;
     case 'ready':
     case 'collected':
+    case 'picked':
+    case 'delivered':
       r = await act({ kind: verb });
       break;
     case 'cancel':

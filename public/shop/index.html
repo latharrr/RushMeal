@@ -24,7 +24,7 @@
 <nav class="tabs" role="tablist">
   <button role="tab" data-tab="orders" aria-selected="true">Orders <span id="badge" class="badge" hidden></span></button>
   <button role="tab" data-tab="menu" aria-selected="false">Menu</button>
-  <button role="tab" data-tab="slots" aria-selected="false">Busy &amp; slots</button>
+  <button role="tab" data-tab="slots" aria-selected="false" id="slots-tab">Busy &amp; slots</button>
   <button role="tab" data-tab="today" aria-selected="false">Today</button>
 </nav>
 
@@ -39,7 +39,7 @@
     <div id="new" class="list"></div>
     <h2>Cooking <span id="n-cooking" class="count"></span></h2>
     <div id="cooking" class="list"></div>
-    <h2>Ready for pickup <span id="n-ready" class="count"></span></h2>
+    <h2><span id="ready-title">Ready for pickup</span> <span id="n-ready" class="count"></span></h2>
     <div id="ready" class="list"></div>
     <p id="later" class="muted small"></p>
     <details id="done-box">
@@ -58,6 +58,16 @@
       <h3>Busy?</h3>
       <p class="muted small">Adds minutes to every new order's ready time.</p>
       <div id="busy" class="seg" role="group" aria-label="Extra minutes"></div>
+    </div>
+    <div id="riders-card" class="card" hidden>
+      <h3>Riders</h3>
+      <p class="muted small">Each delivery is offered to the rider with the fewest open deliveries. They get it on WhatsApp.</p>
+      <div id="riders"></div>
+      <form id="rider-form" class="row wrap">
+        <input name="rname" placeholder="Name" aria-label="Rider name" required maxlength="40">
+        <input name="rphone" placeholder="WhatsApp number" aria-label="Rider WhatsApp number" inputmode="numeric" required maxlength="16">
+        <button class="primary">Add rider</button>
+      </form>
     </div>
     <div class="card">
       <h3>Orders per time slot</h3>

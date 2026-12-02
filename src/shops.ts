@@ -22,6 +22,11 @@ export interface Shop {
   fee_free_until: string | null;
   gateway_fee_payer: 'rushmeal' | 'shop';
   payout_details: string;
+  pickup_enabled: number;
+  delivery_enabled: number;
+  delivery_fee: number;
+  delivery_area: string;
+  delivery_blocks: string; // JSON array
   created_at: number;
 }
 
@@ -39,6 +44,7 @@ export type ShopInput = Partial<Omit<Shop, 'id' | 'created_at'>> & Pick<Shop, 's
 const SHOP_COLS = [
   'name', 'status', 'open_hours', 'prep_presets', 'default_prep_min', 'busy_extra_min', 'slot_minutes', 'slot_capacity', 'sort',
   'fee_mode', 'fee_percent_bps', 'fee_monthly', 'fee_free_until', 'gateway_fee_payer', 'payout_details',
+  'pickup_enabled', 'delivery_enabled', 'delivery_fee', 'delivery_area', 'delivery_blocks',
 ] as const;
 
 export function upsertShop(db: DB, s: ShopInput): Shop {

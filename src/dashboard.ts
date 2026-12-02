@@ -10,13 +10,14 @@ import { clock, type Ctx } from './notify.ts';
 import { orderLines, type Order } from './orders.ts';
 import { CANCEL_REASONS, NO_SHOW_AFTER_MIN, applyShopAction } from './shop-actions.ts';
 import { getShop, openAt, prepMinutes, setAvailable, shopMenu, soldOut, type Shop } from './shops.ts';
+import { getDelivery, getRider, ridersOf, saveRider, setRiderActive } from './riders.ts';
 import { setSlotCap, slotCapacity, slotUsed } from './slots.ts';
 import { MIN, dayEnd, istDate, slotOf } from './time.ts';
 
 const file = (f: string) => readFileSync(new URL(`../public/shop/${f}`, import.meta.url), 'utf8');
 const files = { login: file('login.html'), index: file('index.html'), js: file('app.js'), css: file('app.css') };
 const COOKIE = 'rm_shop';
-const PAID_ACTIVE = ['paid', 'accepted', 'preparing', 'ready'];
+const PAID_ACTIVE = ['paid', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
 
 const cookieOf = (req: FastifyRequest) => req.headers.cookie?.match(/(?:^|;\s*)rm_shop=([^;]+)/)?.[1];
 const setCookie = (reply: FastifyReply, value: string, maxAgeS: number) =>
@@ -25,7 +26,8 @@ const setCookie = (reply: FastifyReply, value: string, maxAgeS: number) =>
 const int = (min: number, max: number) => z.number().int().min(min).max(max);
 const ActionBody = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('accept'), minutes: int(1, 120) }),
-  z.object({ kind: z.enum(['ready', 'collected', 'no_show', 'approve_cancel', 'reject_cancel']) }),
+  z.object({ kind: z.enum(['ready', 'collected', 'no_show', 'approve_cancel', 'reject_cancel', 'picked', 'delivered']) }),
+  z.object({ kind: z.literal('assign'), riderId: z.number().int().positive() }),
   z.object({ kind: z.literal('cancel'), reason: z.string().trim().min(1).max(200) }),
 ]);
 const SettingsBody = z.strictObject({
@@ -107,6 +109,7 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
           cancelled: todays.length - kept.length,
           noShows: todays.filter((o) => o.state === 'no_show').length,
         },
+        riders: shop.delivery_enabled ? ridersOf(ctx.db, shop.id).filter((r) => r.active).map((r) => ({ id: r.id, name: r.name })) : [],
         noShowAfterMin: NO_SHOW_AFTER_MIN,
         cancelReasons: CANCEL_REASONS,
       };
@@ -119,6 +122,27 @@ export function registerDashboard(app: FastifyInstance, ctx: Ctx) {
       const r = await applyShopAction(ctx, shop.id, Number((req.params as { id: string }).id), body.data, `shop:${user.id}`);
       if (!r.ok) return reply.code(r.code).send({ error: r.error });
       return { ok: true, order: orderView(ctx, r.order) };
+    });
+
+    // Riders: the owner adds and removes them; their numbers are shown only here.
+    api.get('/riders', async (req) => ({ riders: ridersOf(ctx.db, who(req).shop.id) }));
+    api.post('/riders', async (req, reply) => {
+      const { user, shop } = who(req);
+      if (user.role !== 'owner') return reply.code(403).send({ error: 'Only the owner can change riders' });
+      const { name, phone } = (req.body ?? {}) as { name?: unknown; phone?: unknown };
+      if (typeof name !== 'string' || typeof phone !== 'string') return reply.code(400).send({ error: 'Name and phone are needed' });
+      const r = saveRider(ctx.db, shop.id, name, phone);
+      if (typeof r === 'string') return reply.code(400).send({ error: r });
+      audit(ctx.db, `shop:${user.id}`, 'rider_saved', shop.id, { rider: r.id });
+      return { ok: true, rider: r };
+    });
+    api.post('/riders/:id', async (req, reply) => {
+      const { user, shop } = who(req);
+      if (user.role !== 'owner') return reply.code(403).send({ error: 'Only the owner can change riders' });
+      const active = (req.body as { active?: unknown })?.active === true;
+      if (!setRiderActive(ctx.db, shop.id, Number((req.params as { id: string }).id), active)) return reply.code(404).send({ error: 'No such rider' });
+      audit(ctx.db, `shop:${user.id}`, active ? 'rider_enabled' : 'rider_disabled', shop.id, { rider: Number((req.params as { id: string }).id) });
+      return { ok: true };
     });
 
     api.get('/menu', async (req) => {
@@ -197,10 +221,13 @@ const shopInfo = (shop: Shop, now: number) => ({
   slot_minutes: shop.slot_minutes,
   slot_capacity: shop.slot_capacity,
   prep_presets: JSON.parse(shop.prep_presets) as number[],
+  delivery: !!shop.delivery_enabled,
 });
 
-// What the shop sees of an order: no phone number, no payment ids.
+// What the shop sees of an order: no phone number, no payment ids. Delivery orders add where and who.
 const orderView = (ctx: Ctx, o: Order) => ({
+  type: o.type,
+  ...(o.type === 'delivery' ? { address: `Block ${o.block}, Room ${o.room}`, rider: riderView(ctx, o.id) } : {}),
   id: o.id,
   number: o.number,
   state: o.state,
@@ -217,3 +244,9 @@ const orderView = (ctx: Ctx, o: Order) => ({
   cancel_requested_at: o.cancel_requested_at,
   cancel_reason: o.cancel_reason,
 });
+
+function riderView(ctx: Ctx, orderId: number) {
+  const d = getDelivery(ctx.db, orderId);
+  const r = d?.rider_id ? getRider(ctx.db, d.rider_id) : undefined;
+  return r ? { id: r.id, name: r.name, taken: !!d!.taken_at, picked: !!d!.picked_at } : null;
+}

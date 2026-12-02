@@ -13,9 +13,17 @@ export interface Ctx {
   wa: WhatsApp;
   payments: Payments;
   nlu: Nlu;
-  alerts: { adminPhone: string; template: string | null; templateLang: string; orderTemplate?: string | null; readyTemplate?: string | null };
+  alerts: {
+    adminPhone: string;
+    template: string | null;
+    templateLang: string;
+    orderTemplate?: string | null;
+    readyTemplate?: string | null;
+    riderTemplate?: string | null;
+  };
   linkMinutes: number;
   appUrl?: string;
+  linkSecret?: string;
   now?: () => number;
 }
 
@@ -68,13 +76,19 @@ export function ownerCard(ctx: Ctx, o: Order, headline: string): { text: string;
   switch (o.state) {
     case 'paid':
       return {
-        text: `${headline} ${o.number} ₹${o.total}, ${whenLabel(o)}\n${who}\nCode ${o.pickup_code}`,
+        text: `${headline} ${o.number} ₹${o.total}, ${whenLabel(o)}${o.type === 'delivery' ? `\nDelivery to Block ${o.block}, Room ${o.room}` : ''}\n${who}\nCode ${o.pickup_code}`,
         buttons: [...acceptPresets(shop).map((m) => act(`accept:${m}`, `Accept ${m} min`)), act('cancel', "Can't do it")],
       };
     case 'preparing':
+      if (o.type === 'delivery' && o.ready_at) {
+        const rider = ctx.db.prepare('SELECT r.name, d.taken_at FROM deliveries d JOIN riders r ON r.id = d.rider_id WHERE d.order_id = ?').get(o.id) as { name: string; taken_at: number | null } | undefined;
+        return { text: `${headline} ${o.number} is ready, waiting for ${rider ? `${rider.name}${rider.taken_at ? '' : " (hasn't taken it yet)"}` : 'a rider (none assigned)'}.\n${who}`, buttons: [act('picked', 'Handed to rider')] };
+      }
       return o.cancel_requested_at
         ? { text: `${headline} ${o.number}: the student asks to cancel. Approve to refund them in full.\n${who}`, buttons: [act('approve', 'Approve cancel'), act('reject', 'Keep order')] }
         : { text: `${headline} ${o.number} ready by ${fmtTime(o.ready_by!)}\n${who}\nCode ${o.pickup_code}`, buttons: [act('ready', 'Mark ready'), act('cancel', "Can't do it")] };
+    case 'out_for_delivery':
+      return { text: `${headline} ${o.number} is on the way to Block ${o.block}, Room ${o.room}.`, buttons: [act('delivered', 'Delivered')] };
     case 'ready':
       return { text: `${headline} ${o.number} is ready. Code ${o.pickup_code}\n${who}`, buttons: [act('collected', 'Collected')] };
     default:
@@ -119,6 +133,9 @@ export async function studentUpdate(ctx: Ctx, o: Order) {
       );
     case 'preparing': {
       const mins = Math.max(1, Math.round(((o.ready_by ?? 0) - clock(ctx)) / MIN));
+      if (o.type === 'delivery') {
+        return tellStudent(ctx, o, `${shop.name} accepted ${n} 👍 Ready in about ${mins} min (${fmtTime(o.ready_by!)}), then a rider brings it to Block ${o.block}, Room ${o.room}.`);
+      }
       // leave_sent_at is already set when the food is due within the leave-now window.
       return tellStudent(ctx, o, `${shop.name} accepted ${n} 👍 Ready in about ${mins} min (${fmtTime(o.ready_by!)}).${o.leave_sent_at ? ' Start heading over now.' : " I'll tell you when to leave."}`);
     }
@@ -127,6 +144,12 @@ export async function studentUpdate(ctx: Ctx, o: Order) {
         ctx, o, `Order ${n} is ready at ${shop.name} 🎉\nShow code *${o.pickup_code}* at the counter.`, [],
         ctx.alerts.readyTemplate ? { name: ctx.alerts.readyTemplate, params: [o.number, o.pickup_code!] } : null,
       );
+    case 'out_for_delivery': {
+      const rider = ctx.db.prepare('SELECT r.name FROM deliveries d JOIN riders r ON r.id = d.rider_id WHERE d.order_id = ?').get(o.id) as { name: string } | undefined;
+      return tellStudent(ctx, o, `Order ${n} is on the way to Block ${o.block}, Room ${o.room}${rider ? ` with ${firstName(rider.name)}` : ''} 🛵`);
+    }
+    case 'delivered':
+      return tellStudent(ctx, o, `Delivered ✅ Enjoy your food! Anything wrong or missing? Tell us here within 2 hours.`);
     case 'collected':
       return tellStudent(ctx, o, `Collected. Enjoy your food! Anything wrong or missing? Tell us here within 2 hours.`);
     case 'no_show':

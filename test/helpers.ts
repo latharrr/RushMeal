@@ -16,6 +16,7 @@ export const ADMIN = '919999999999';
 export const TEST_ENV = {
   WA_TOKEN: 't', WA_PHONE_NUMBER_ID: '123', WA_APP_SECRET: 'appsecret', WA_VERIFY_TOKEN: 'verify', ADMIN_PHONE: ADMIN,
   RAZORPAY_KEY_ID: 'rzp_test_abc', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'whsec', ANTHROPIC_API_KEY: 'k',
+  LINK_SECRET: 'test-link-secret-test-link-secret-0123',
 };
 export const ist = (hhmm: string, date = '2026-12-02') => new Date(`${date}T${hhmm}:00+05:30`).getTime();
 
@@ -85,6 +86,8 @@ export function harness(start = ist('12:50')) {
     nlu: async () => h.nlu,
     alerts: { adminPhone: ADMIN, template: 'rm_alert', templateLang: 'en' },
     linkMinutes: 20,
+    appUrl: 'https://app.test',
+    linkSecret: 'test-link-secret-test-link-secret-0123',
     now: () => h.now,
   };
   return h;

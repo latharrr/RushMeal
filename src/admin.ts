@@ -44,6 +44,11 @@ const ShopBody = z.strictObject({
   gateway_fee_payer: z.enum(['rushmeal', 'shop']).optional(),
   payout_details: z.string().max(200).optional(),
   sort: int(0, 1000).optional(),
+  pickup_enabled: z.boolean().optional(),
+  delivery_enabled: z.boolean().optional(),
+  delivery_fee: int(0, 500).optional(),
+  delivery_area: z.string().max(120).optional(),
+  delivery_blocks: z.array(z.string().trim().regex(/^[A-Za-z0-9 -]{1,8}$/)).max(60).optional(),
 });
 
 export function registerAdmin(app: FastifyInstance, cfg: Config['admin'], ctx: Ctx) {
@@ -245,6 +250,8 @@ export function registerAdmin(app: FastifyInstance, cfg: Config['admin'], ctx: C
       shops: (ctx.db.prepare('SELECT * FROM shops ORDER BY sort, name').all() as Shop[]).map((s) => ({
         ...s,
         prep_presets: JSON.parse(s.prep_presets),
+        delivery_blocks: JSON.parse(s.delivery_blocks),
+        riders: (ctx.db.prepare('SELECT COUNT(*) n FROM riders WHERE shop_id = ? AND active = 1').get(s.id) as { n: number }).n,
         items: (ctx.db.prepare('SELECT COUNT(*) n FROM menu_items WHERE shop_id = ?').get(s.id) as { n: number }).n,
         users: ctx.db.prepare('SELECT id, phone, name, role, active FROM shop_users WHERE shop_id = ? ORDER BY id').all(s.id),
       })),
@@ -256,6 +263,7 @@ export function registerAdmin(app: FastifyInstance, cfg: Config['admin'], ctx: C
       const owner = normPhone(b.owner_phone);
       if (!/^\d{11,15}$/.test(owner)) return bad(reply, 'Owner phone: a 10-digit Indian number or with country code');
       const isNew = !ctx.db.prepare('SELECT 1 FROM shops WHERE slug = ?').get(b.slug);
+      if (b.pickup_enabled === false && b.delivery_enabled === false) return bad(reply, 'Turn on pickup, delivery or both');
       try {
         const shop = upsertShop(ctx.db, {
           ...b,
@@ -264,6 +272,9 @@ export function registerAdmin(app: FastifyInstance, cfg: Config['admin'], ctx: C
           // Month one free for new shops, unless set.
           fee_free_until: b.fee_free_until !== undefined ? b.fee_free_until : isNew ? istDate(now() + 30 * DAY) : undefined,
           status: isNew ? 'paused' : undefined, // a new shop goes live only when the admin activates it
+          pickup_enabled: b.pickup_enabled === undefined ? undefined : Number(b.pickup_enabled),
+          delivery_enabled: b.delivery_enabled === undefined ? undefined : Number(b.delivery_enabled),
+          delivery_blocks: b.delivery_blocks ? JSON.stringify(b.delivery_blocks.map((x) => x.toUpperCase())) : undefined,
         });
         audit(ctx.db, ACTOR, isNew ? 'shop_created' : 'shop_updated', shop.id, b);
         return { ok: true, shop };

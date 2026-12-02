@@ -102,7 +102,7 @@ if ($('#tab-orders')) {
       for (const t of document.querySelectorAll('[role=tab]')) t.setAttribute('aria-selected', String(t === tab));
       for (const s of ['orders', 'menu', 'slots', 'today']) $(`#tab-${s}`).hidden = tab.dataset.tab !== s;
       if (tab.dataset.tab === 'menu') loadMenu();
-      if (tab.dataset.tab === 'slots') loadSlots();
+      if (tab.dataset.tab === 'slots') loadSlots(), loadRiders();
     });
   }
 
@@ -148,6 +148,7 @@ if ($('#tab-orders')) {
       el('span', { class: 'num' }, o.number),
       el('span', {}, o.name),
       o.scheduled_for ? el('span', { class: 'tag warn' }, `For ${time(o.scheduled_for)}`) : null,
+      o.type === 'delivery' ? el('span', { class: 'tag' }, `🛵 ${o.address}`) : null,
       el('span', { class: 'code', 'aria-label': `Code ${o.code}` }, o.code));
     const body = [top, items(o), el('div', { class: 'small muted' }, `₹${o.total} paid`)];
     const actions = [];
@@ -156,6 +157,17 @@ if ($('#tab-orders')) {
       for (const m of state.shop.prep_presets) actions.push(el('button', { class: 'primary', onclick: (e) => act(o, { kind: 'accept', minutes: m }, e.currentTarget) }, `${m} min`));
       actions.push(el('button', { onclick: () => askMinutes(o) }, 'Other'));
       actions.push(el('button', { class: 'link wide', onclick: () => askCancel(o) }, "Can't make it (refund)"));
+    } else if (o.state === 'preparing' && o.type === 'delivery') {
+      body.push(o.ready_at
+        ? el('div', {}, el('strong', {}, 'Ready, waiting for the rider'))
+        : el('div', {}, 'Ready by ', el('strong', {}, time(o.ready_by)), ' · ', el('span', { class: 'clock', 'data-until': o.ready_by }, '')));
+      body.push(riderLine(o));
+      if (!o.ready_at) actions.push(el('button', { class: 'primary big', onclick: (e) => act(o, { kind: 'ready' }, e.currentTarget) }, 'Ready for rider ✓'));
+      else actions.push(el('button', { class: 'primary big', onclick: (e) => act(o, { kind: 'picked' }, e.currentTarget) }, 'Handed to rider ✓'));
+      actions.push(el('button', { class: 'link wide', onclick: () => askCancel(o) }, 'Cancel (refund)'));
+    } else if (o.state === 'out_for_delivery') {
+      body.push(el('div', {}, el('strong', {}, `On the way${o.rider ? ` with ${o.rider.name}` : ''}`)));
+      actions.push(el('button', { class: 'primary', onclick: (e) => confirm(`Has ${o.number} reached the student?`) && act(o, { kind: 'delivered' }, e.currentTarget) }, 'Delivered ✓'));
     } else if (o.state === 'preparing') {
       body.push(el('div', {}, 'Ready by ', el('strong', {}, time(o.ready_by)), ' · ', el('span', { class: 'clock', 'data-until': o.ready_by }, '')));
       if (o.cancel_requested_at) {
@@ -175,16 +187,27 @@ if ($('#tab-orders')) {
         onclick: (e) => confirm(`Mark ${o.number} as not collected? There is no refund.`) && act(o, { kind: 'no_show' }, e.currentTarget),
       }, 'Not collected (no-show)'));
     } else {
-      const label = { collected: `Collected ${o.collected_at ? time(o.collected_at) : ''}`, cancelled: `Cancelled: ${o.cancel_reason ?? ''}`, no_show: 'Not collected' }[o.state] ?? o.state;
-      body.push(el('div', { class: `small ${o.state === 'collected' ? 'muted' : 'error'}` }, label));
+      const label = { delivered: `Delivered ${o.collected_at ? time(o.collected_at) : ''}`, collected: `Collected ${o.collected_at ? time(o.collected_at) : ''}`, cancelled: `Cancelled: ${o.cancel_reason ?? ''}`, no_show: 'Not collected' }[o.state] ?? o.state;
+      body.push(el('div', { class: `small ${o.state === 'collected' || o.state === 'delivered' ? 'muted' : 'error'}` }, label));
     }
     if (actions.length) body.push(el('div', { class: 'actions' }, actions));
     return el('article', { class: `card order s-${o.state}`, 'data-code': o.code ?? '', 'data-id': o.id }, body);
   };
 
+  // Who is delivering it, and a way to hand it to someone else.
+  const riderLine = (o) => {
+    const status = o.rider ? `${o.rider.name}${o.rider.taken ? ' ✓' : ' (offered, not taken yet)'}` : 'No rider yet';
+    const pick = el('select', { 'aria-label': `Rider for ${o.number}`, onchange: (e) => e.currentTarget.value && act(o, { kind: 'assign', riderId: Number(e.currentTarget.value) }) },
+      el('option', { value: '' }, o.rider ? 'Give to…' : 'Assign…'),
+      state.riders.filter((r) => r.id !== o.rider?.id).map((r) => el('option', { value: r.id }, r.name)));
+    return el('div', { class: `row small ${o.rider?.taken ? '' : 'warn-text'}` }, el('span', {}, `Rider: ${status}`), state.riders.length ? pick : null);
+  };
+
   const render = () => {
     const by = (s) => state.orders.filter((o) => s.includes(o.state));
-    const groups = { new: by(['paid']), cooking: by(['preparing', 'accepted']), ready: by(['ready']), done: by(['collected', 'cancelled', 'no_show']).reverse() };
+    const groups = { new: by(['paid']), cooking: by(['preparing', 'accepted']), ready: by(['ready', 'out_for_delivery']), done: by(['collected', 'delivered', 'cancelled', 'no_show']).reverse() };
+    $('#ready-title').textContent = state.shop.delivery ? 'Ready & on the way' : 'Ready for pickup';
+    $('#slots-tab').textContent = state.shop.delivery ? 'Busy, slots & riders' : 'Busy & slots';
     groups.cooking.sort((a, b) => a.ready_by - b.ready_by);
     for (const [k, list] of Object.entries(groups)) {
       $(`#${k}`).replaceChildren(...list.map(card));
@@ -320,6 +343,28 @@ if ($('#tab-orders')) {
     const ok = await saveSettings({ default_prep_min: Number(f.default_prep_min.value), slot_capacity: Number(f.slot_capacity.value), prep_presets: presets });
     $('#settings-msg').textContent = ok ? 'Saved ✓' : '';
     if (ok) loadSlots();
+  });
+
+  // ---- riders (owner, delivery shops) ----
+  const loadRiders = async () => {
+    const box = $('#riders-card');
+    box.hidden = !(state.shop.delivery && state.user.role === 'owner');
+    if (box.hidden) return;
+    const { riders } = await api('/shop/api/riders');
+    $('#riders').replaceChildren(...(riders.length ? riders : []).map((r) => el('div', { class: `item ${r.active ? '' : 'off'}` },
+      el('span', {}, el('span', { class: 'name' }, r.name), el('br'), el('span', { class: 'small muted' }, `+${r.phone}`)),
+      el('button', { onclick: async () => { try { await api(`/shop/api/riders/${r.id}`, { active: !r.active }); loadRiders(); refresh(); } catch (err) { alert(err.message); } } }, r.active ? 'Remove' : 'Add back'))));
+    if (!riders.length) $('#riders').append(el('p', { class: 'muted small' }, 'No riders yet. Delivery orders need at least one.'));
+  };
+  $('#rider-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = e.currentTarget;
+    try {
+      await api('/shop/api/riders', { name: f.rname.value, phone: f.rphone.value });
+      f.reset();
+      loadRiders();
+      refresh();
+    } catch (err) { alert(err.message); }
   });
 
   // ---- menu ----

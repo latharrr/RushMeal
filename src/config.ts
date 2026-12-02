@@ -29,9 +29,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       orderTemplate: env.ORDER_TEMPLATE?.trim() || null,
       // order_ready: body {{1}} order, {{2}} pickup code; for students outside the 24 h window.
       readyTemplate: env.READY_TEMPLATE?.trim() || null,
+      // rider_new_delivery: {{1}} order, {{2}} shop, {{3}} address; quick replies "Take it", "Can't take it".
+      riderTemplate: env.RIDER_TEMPLATE?.trim() || null,
     },
     // Public base URL of this app (https://app.rushmeal.143.lat), used in links sent on WhatsApp.
     appUrl: (env.APP_URL ?? '').replace(/\/+$/, ''),
+    // Signs the links sent on WhatsApp (rider deliveries, student order pages). 32+ random characters.
+    linkSecret: req('LINK_SECRET'),
     razorpay: {
       keyId: req('RAZORPAY_KEY_ID'),
       keySecret: req('RAZORPAY_KEY_SECRET'),
@@ -44,6 +48,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
     admin: { passwordHash: env.ADMIN_PASSWORD_HASH?.trim() ?? '', totpSecret: env.ADMIN_TOTP_SECRET?.trim() || null },
   };
   if (!env.ANTHROPIC_API_KEY) missing.push('ANTHROPIC_API_KEY');
+  if (cfg.linkSecret && cfg.linkSecret.length < 32) throw new Error('LINK_SECRET must be at least 32 characters');
   if (missing.length) throw new Error(`Missing env: ${missing.join(', ')}`);
   // Live money only when the flag is flipped, and never with mismatched keys.
   const prefix = live ? 'rzp_live_' : 'rzp_test_';

@@ -9,6 +9,8 @@ import { afterPayment, type Ctx } from './notify.ts';
 import { applyPaymentEvent, logEvent, transition } from './orders.ts';
 import { createRazorpay } from './razorpay.ts';
 import { applyRefundEvent } from './refunds.ts';
+import { handleRiderReply } from './riders.ts';
+import { registerRiderPage } from './rider-page.ts';
 import { handleOwnerReply } from './shop-actions.ts';
 import { timersOnce } from './timers.ts';
 import { validMetaSignature, validRazorpaySignature } from './signature.ts';
@@ -84,6 +86,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
                   : { kind: 'other' };
           // Owner taps on order buttons; anything else from any number is the student flow.
           if (msg.kind === 'reply' && msg.id.startsWith('act:')) enqueue(phone, () => handleOwnerReply(ctx, phone, msg.id).then(() => {}));
+          else if (msg.kind === 'reply' && msg.id.startsWith('rd:')) enqueue(phone, () => handleRiderReply(ctx, phone, msg.id).then(() => {}));
           else enqueue(phone, () => handleInbound(ctx, phone, msg));
         }
       }
@@ -124,6 +127,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
 
   registerDashboard(app, ctx);
   registerAdmin(app, cfg.admin, ctx);
+  registerRiderPage(app, ctx);
   return app;
 }
 
@@ -161,6 +165,7 @@ if (import.meta.main) {
     alerts: cfg.alerts,
     linkMinutes: cfg.razorpay.linkMinutes,
     appUrl: cfg.appUrl,
+    linkSecret: cfg.linkSecret,
   };
   const app = buildApp(cfg, ctx);
   setInterval(() => void sweepOnce(ctx, app.log), 60_000);

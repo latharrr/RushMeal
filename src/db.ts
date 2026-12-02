@@ -30,6 +30,11 @@ export function openDb(file: string): DB {
       fee_free_until TEXT,
       gateway_fee_payer TEXT NOT NULL DEFAULT 'rushmeal' CHECK (gateway_fee_payer IN ('rushmeal','shop')),
       payout_details TEXT NOT NULL DEFAULT '', -- UPI id or bank account, for the payouts CSV
+      pickup_enabled INTEGER NOT NULL DEFAULT 1,
+      delivery_enabled INTEGER NOT NULL DEFAULT 0,
+      delivery_fee INTEGER NOT NULL DEFAULT 0 CHECK (delivery_fee BETWEEN 0 AND 500), -- rupees, free by default
+      delivery_area TEXT NOT NULL DEFAULT '',     -- shown to students, e.g. "Boys hostels BH1-BH8"
+      delivery_blocks TEXT NOT NULL DEFAULT '[]', -- JSON list of blocks; empty = any 1-3 letters/digits
       created_at INTEGER NOT NULL
     );
     -- Category id is its path ("indian.combo_meals"); the parent is the id minus its last part.
@@ -56,6 +61,8 @@ export function openDb(file: string): DB {
       phone TEXT PRIMARY KEY,
       name TEXT,
       last_inbound_at INTEGER,
+      block TEXT,                 -- last delivery address, offered next time
+      room INTEGER,
       session TEXT NOT NULL DEFAULT '{}'
     );
     CREATE TABLE IF NOT EXISTS orders (
@@ -65,6 +72,8 @@ export function openDb(file: string): DB {
       phone TEXT NOT NULL,
       name TEXT NOT NULL,
       type TEXT NOT NULL DEFAULT 'pickup' CHECK (type IN ('pickup','delivery')),
+      block TEXT,
+      room INTEGER,
       state TEXT NOT NULL,
       scheduled_for INTEGER,       -- chosen ready time; null = "now"
       slot_start INTEGER NOT NULL, -- capacity slot this order holds
@@ -136,6 +145,27 @@ export function openDb(file: string): DB {
       slot_start INTEGER NOT NULL,
       capacity INTEGER NOT NULL CHECK (capacity >= 0),
       PRIMARY KEY (shop_id, slot_start)
+    );
+    CREATE TABLE IF NOT EXISTS riders (
+      id INTEGER PRIMARY KEY,
+      shop_id INTEGER NOT NULL REFERENCES shops(id),
+      name TEXT NOT NULL,
+      phone TEXT NOT NULL,
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL,
+      UNIQUE (shop_id, phone)
+    );
+    -- One row per delivery order once the shop accepts it. declined: rider ids who passed on it.
+    CREATE TABLE IF NOT EXISTS deliveries (
+      order_id INTEGER PRIMARY KEY REFERENCES orders(id),
+      rider_id INTEGER REFERENCES riders(id),
+      declined TEXT NOT NULL DEFAULT '[]',
+      assigned_at INTEGER,
+      reminded_at INTEGER,
+      owner_alerted_at INTEGER,
+      taken_at INTEGER,
+      picked_at INTEGER,
+      delivered_at INTEGER
     );
     CREATE TABLE IF NOT EXISTS order_events (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

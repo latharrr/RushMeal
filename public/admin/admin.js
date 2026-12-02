@@ -191,6 +191,11 @@ if ($('#tab-overview')) {
       field('Fee per month (₹)', 'fee_monthly', s.fee_monthly ?? 0, { type: 'number', min: '0' }),
       field('Free until (no fee before)', 'fee_free_until', s.fee_free_until ?? '', { type: 'date' }),
       select('Razorpay fee paid by', 'gateway_fee_payer', s.gateway_fee_payer ?? 'rushmeal', [['rushmeal', 'RushMeal'], ['shop', 'Shop (deducted from payout)']]),
+      select('Pickup', 'pickup_enabled', String(s.pickup_enabled ?? 1), [['1', 'On'], ['0', 'Off']]),
+      select('Delivery (shop\'s own riders)', 'delivery_enabled', String(s.delivery_enabled ?? 0), [['0', 'Off'], ['1', 'On']]),
+      field('Delivery fee (₹, 0 = free)', 'delivery_fee', s.delivery_fee ?? 0, { type: 'number', min: '0', max: '500' }),
+      field('Delivers to (shown to students)', 'delivery_area', s.delivery_area, { maxlength: '120' }),
+      field('Blocks (comma separated, empty = any)', 'delivery_blocks', (s.delivery_blocks ?? []).join(', '), { full: true }),
       field('Payout UPI / bank details', 'payout_details', s.payout_details, { maxlength: '200', full: true }),
       el('div', { class: 'full row' }, el('button', { class: 'primary' }, s.slug ? 'Save shop' : 'Add shop (starts paused)'), el('span', { class: 'small', role: 'status' })));
     f.addEventListener('submit', (e) => {
@@ -202,6 +207,8 @@ if ($('#tab-overview')) {
         prep_presets: v.prep_presets.split(/[ ,]+/).filter(Boolean).map(Number), fee_mode: v.fee_mode,
         fee_percent_bps: Math.round(Number(v.fee_percent) * 100), fee_monthly: Number(v.fee_monthly),
         fee_free_until: v.fee_free_until || null, gateway_fee_payer: v.gateway_fee_payer, payout_details: v.payout_details,
+        pickup_enabled: v.pickup_enabled === '1', delivery_enabled: v.delivery_enabled === '1', delivery_fee: Number(v.delivery_fee),
+        delivery_area: v.delivery_area, delivery_blocks: v.delivery_blocks.split(',').map((x) => x.trim()).filter(Boolean),
       };
       if (!s.slug && !v.fee_free_until) delete body.fee_free_until; // server default: month one free
       run(e.submitter, async () => {
@@ -241,7 +248,7 @@ if ($('#tab-overview')) {
       alert('Added. It shows in the next payout.');
     }); });
     return el('div', { class: 'card' },
-      el('div', { class: 'row wrap' }, el('h3', {}, s.name), el('span', { class: `tag ${s.status === 'active' ? '' : 'bad'}` }, s.status), el('span', { class: 'small muted' }, `${s.slug} · ${s.items} items · +${s.owner_phone}`)),
+      el('div', { class: 'row wrap' }, el('h3', {}, s.name), el('span', { class: `tag ${s.status === 'active' ? '' : 'bad'}` }, s.status), el('span', { class: 'small muted' }, `${s.slug} · ${s.items} items · +${s.owner_phone}${s.delivery_enabled ? ` · delivery, ${s.riders} rider(s)` : ''}`)),
       el('div', { class: 'actions' }, status('active', 'Activate', 'primary'), status('paused', 'Pause'), status('killed', 'Kill switch', 'danger-line')),
       el('details', {}, el('summary', {}, 'Settings & fees'), shopForm(s)),
       el('details', {}, el('summary', {}, `Logins (${s.users.length})`),

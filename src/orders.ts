@@ -36,6 +36,8 @@ export interface Order {
   phone: string;
   name: string;
   type: 'pickup' | 'delivery';
+  block: string | null;
+  room: number | null;
   state: State;
   scheduled_for: number | null;
   slot_start: number;
@@ -104,6 +106,10 @@ export const logEvent = (db: DB, orderId: number, type: string, data?: unknown) 
   db.prepare('INSERT INTO order_events (order_id, type, data, at) VALUES (?, ?, ?, ?)').run(orderId, type, data === undefined ? null : JSON.stringify(data), Date.now());
 
 export interface NewOrder {
+  type?: 'pickup' | 'delivery';
+  block?: string | null;
+  room?: number | null;
+  deliveryFee?: number;
   shopId: number;
   phone: string;
   name: string;
@@ -122,11 +128,13 @@ export function createOrder(db: DB, o: NewOrder): Order | null {
   return db.transaction(() => {
     const shop = getShop(db, o.shopId);
     if (!shop || !hasRoom(db, shop, o.slotStart)) return null;
-    if (o.lines.reduce((s, l) => s + l.amount, 0) !== o.subtotal || o.subtotal > o.total) throw new Error('order totals do not add up');
+    const fee = o.deliveryFee ?? 0;
+    if (o.lines.reduce((s, l) => s + l.amount, 0) !== o.subtotal || o.subtotal + fee !== o.total) throw new Error('order totals do not add up');
+    if (o.type === 'delivery' && (!o.block || !o.room)) throw new Error('delivery needs a block and room');
     const { lastInsertRowid } = db
-      .prepare(`INSERT INTO orders (shop_id, phone, name, state, scheduled_for, slot_start, visible_at, service_date, subtotal, total, created_at, updated_at)
-        VALUES (?, ?, ?, 'placed', ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(o.shopId, o.phone, o.name, o.scheduledFor, o.slotStart, o.visibleAt, o.serviceDate, o.subtotal, o.total, o.now, o.now);
+      .prepare(`INSERT INTO orders (shop_id, phone, name, type, block, room, state, scheduled_for, slot_start, visible_at, service_date, subtotal, delivery_fee, total, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, 'placed', ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(o.shopId, o.phone, o.name, o.type ?? 'pickup', o.block ?? null, o.room ?? null, o.scheduledFor, o.slotStart, o.visibleAt, o.serviceDate, o.subtotal, fee, o.total, o.now, o.now);
     const id = Number(lastInsertRowid);
     db.prepare('UPDATE orders SET number = ? WHERE id = ?').run(`RM${1000 + id}`, id);
     const ins = db.prepare('INSERT INTO order_items (order_id, item_id, label, size, choice, qty, unit, amount) VALUES (?, ?, ?, ?, ?, ?, ?, ?)');

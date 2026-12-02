@@ -3,7 +3,7 @@
 WhatsApp-first food pre-order and pickup for LPU campus shops. Students order and pay in WhatsApp,
 pick **Now** or a ready time later today, and collect with a short pickup code.
 
-Status: milestone 4 of 7 (super admin). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
+Status: milestone 5 of 7 (riders and delivery). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
 Not deployed. Full setup docs (Meta, Razorpay, templates, deploy) arrive with milestone 7.
 
 ## Run locally
@@ -38,7 +38,20 @@ order's start time), student "leave now" 10 min before ready, shop "running late
 Webhooks: `POST /webhooks/whatsapp` (Meta, `X-Hub-Signature-256`) and `POST /webhooks/razorpay`
 (events: `payment_link.paid`, `payment_link.expired`, `payment.failed`, `refund.processed`, `refund.failed`).
 
-## Admin
+## Delivery shops and riders
+
+Admin turns delivery on per shop (Shops → Settings): fee (₹0 = free), the area shown to students, and optionally
+the list of hostel blocks it delivers to. The shop owner adds riders on the dashboard (Busy, slots & riders).
+
+- Students choose Pickup or Delivery, then block and room (remembered and offered next time). The fee is in the total.
+- When the shop accepts, the rider with the fewest open deliveries is offered it on WhatsApp: **Take it / Can't take it**.
+  Passing moves it to the next rider; nobody left alerts the shop, which can assign anyone from the card.
+- Riders tap **Picked up** and **Delivered** on WhatsApp or on their "my deliveries" page (a signed link in every
+  message, valid 24 h, no login). The shop can mark the handover and the delivery for riders without WhatsApp.
+- A rider sees the student's name and number only after taking the order, and only for that order.
+- Not taken after 3 min: the rider is reminded; after 6 min the shop is told.
+- Students can't cancel a delivery order once the shop has accepted it. A shop cancel tells the rider to stop.
+
 
 `/admin`. Set it up once: `npm run admin-password` prints `ADMIN_PASSWORD_HASH` and `ADMIN_TOTP_SECRET` for `.env`;
 add the secret to an authenticator app. Live payments refuse to start without the 2-step secret.
