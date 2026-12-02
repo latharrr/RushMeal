@@ -7,6 +7,7 @@ import { refundPayment } from './refunds.ts';
 import { getShop, prepMinutes, type Shop } from './shops.ts';
 import { MIN, fmtTime } from './time.ts';
 import { inWindow, sendChoices, type Option, type WhatsApp } from './whatsapp.ts';
+import { signLink } from './links.ts';
 
 export interface Ctx {
   db: DB;
@@ -59,6 +60,10 @@ export async function alertPhone(ctx: Ctx, phone: string, text: string) {
 }
 export const alertAdmin = (ctx: Ctx, text: string) => alertPhone(ctx, ctx.alerts.adminPhone, `RushMeal admin: ${text}`);
 export const alertShop = (ctx: Ctx, shop: Shop, text: string) => alertPhone(ctx, shop.owner_phone, text);
+
+// The student's own orders page (24 h signed link), or null when links aren't configured.
+export const studentLink = (ctx: Ctx, phone: string, anchor?: string) =>
+  ctx.appUrl && ctx.linkSecret ? `${ctx.appUrl}/s/${signLink(ctx.linkSecret, 'student', phone, clock(ctx))}${anchor ? `#${anchor}` : ''}` : null;
 
 export const whenLabel = (o: Pick<Order, 'scheduled_for'>) => (o.scheduled_for ? `for ${fmtTime(o.scheduled_for)}` : 'now');
 
@@ -125,12 +130,14 @@ export async function studentUpdate(ctx: Ctx, o: Order) {
   const shop = getShop(ctx.db, o.shop_id)!;
   const n = `*${o.number}*`;
   switch (o.state) {
-    case 'paid':
+    case 'paid': {
+      const link = studentLink(ctx, o.phone, o.number);
       return tellStudent(
         ctx, o,
-        `Payment received ✅ Order ${n} is with ${shop.name}${o.scheduled_for ? `, to be ready at *${fmtTime(o.scheduled_for)}*` : ''}. Waiting for the shop to accept.\nYour pickup code is *${o.pickup_code}*.`,
+        `Payment received ✅ Order ${n} is with ${shop.name}${o.scheduled_for ? `, to be ready at *${fmtTime(o.scheduled_for)}*` : ''}. Waiting for the shop to accept.\nYour pickup code is *${o.pickup_code}*.${link ? `\nTrack it live: ${link}` : ''}`,
         [{ id: `cancelorder:${o.id}`, title: 'Cancel order' }],
       );
+    }
     case 'preparing': {
       const mins = Math.max(1, Math.round(((o.ready_by ?? 0) - clock(ctx)) / MIN));
       if (o.type === 'delivery') {

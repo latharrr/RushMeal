@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9480f">
+<meta name="robots" content="noindex">
+<title>RushMeal · My orders</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body>
+<header class="bar"><strong id="shop-name">RushMeal</strong><span id="conn" class="small muted" role="status"></span><a id="wa" class="small" hidden>Open WhatsApp</a></header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="orders" aria-selected="true">My orders</button>
+  <button role="tab" data-tab="shops" aria-selected="false">Shops &amp; menus</button>
+</nav>
+<main>
+  <section id="tab-orders">
+    <p id="hello" class="muted"></p>
+    <div id="orders" aria-live="polite"></div>
+  </section>
+  <section id="tab-shops" hidden>
+    <div id="shops"></div>
+    <div id="menu"></div>
+  </section>
+</main>
+<script src="/student.js"></script>
+</body>
+</html>

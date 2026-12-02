@@ -4,7 +4,7 @@ import { addLine, removeItem, setQty, priceCart, formatCart, CartError, lineLabe
 import { getSession, logChat, orderingPaused, saveSession, setStudentName, studentName } from './db.ts';
 import { type Menu, type MenuItem, priceLabel, titleCase, menuForModel } from './menu.ts';
 import { mentionsMoney, type Parsed } from './nlu.ts';
-import { alertAdmin, alertShopOrder, clock, type Ctx } from './notify.ts';
+import { alertAdmin, alertShopOrder, clock, studentLink, type Ctx } from './notify.ts';
 import {
   activeOrders, attachPaymentLink, createOrder, getOrder, lastPaidOrder, logEvent, orderLines, paymentAttempts, transition,
   STATE_LABEL, UNPAID, type Order, type OrderLine,
@@ -322,13 +322,15 @@ async function handoff(ctx: Ctx, phone: string, s: Session, now: number) {
 
 function showStatus(ctx: Ctx, phone: string) {
   const list = activeOrders(ctx.db, phone);
-  if (!list.length) return ctx.wa.sendButtons(phone, 'You have no orders in progress.', [SHOPS_BUTTON]);
+  const link = studentLink(ctx, phone);
+  const all = link ? `\n\nAll your orders, live: ${link}` : '';
+  if (!list.length) return ctx.wa.sendButtons(phone, `You have no orders in progress.${all}`, [SHOPS_BUTTON]);
   const lines = list.map((o) => {
     const shop = getShop(ctx.db, o.shop_id)!;
     const when = o.state === 'preparing' && o.ready_by ? `, ready ~${fmtTime(o.ready_by)}` : o.scheduled_for ? `, for ${fmtTime(o.scheduled_for)}` : '';
     return `*${o.number}* at ${shop.name}: ${STATE_LABEL[o.state]}${when}${o.pickup_code ? `. Code *${o.pickup_code}*` : ''}`;
   });
-  return ctx.wa.sendText(phone, lines.join('\n'));
+  return ctx.wa.sendText(phone, lines.join('\n') + all);
 }
 
 // Free text: Claude maps it to menu ids; everything is validated against the shop's menu.

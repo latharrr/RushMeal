@@ -11,6 +11,7 @@ import { createRazorpay } from './razorpay.ts';
 import { applyRefundEvent } from './refunds.ts';
 import { handleRiderReply } from './riders.ts';
 import { registerRiderPage } from './rider-page.ts';
+import { registerStudentPage } from './student-page.ts';
 import { handleOwnerReply } from './shop-actions.ts';
 import { timersOnce } from './timers.ts';
 import { validMetaSignature, validRazorpaySignature } from './signature.ts';
@@ -51,12 +52,13 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   });
 
   const queues = new Map<string, Promise<void>>(); // one message at a time per student
-  const enqueue = (phone: string, job: () => Promise<void>) => {
-    const next = (queues.get(phone) ?? Promise.resolve())
+  const enqueue = (phone: string, job: () => Promise<void>): Promise<void> => {
+    const next: Promise<void> = (queues.get(phone) ?? Promise.resolve())
       .then(job)
       .catch((err) => app.log.error({ err }, 'inbound failed'))
       .finally(() => queues.get(phone) === next && queues.delete(phone));
     queues.set(phone, next);
+    return next;
   };
 
   app.post('/webhooks/whatsapp', async (req, reply) => {
@@ -128,6 +130,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   registerDashboard(app, ctx);
   registerAdmin(app, cfg.admin, ctx);
   registerRiderPage(app, ctx);
+  registerStudentPage(app, ctx, enqueue, cfg.wa.publicNumber); // student site shares the chat's per-phone queue
   return app;
 }
 

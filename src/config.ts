@@ -19,6 +19,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       appSecret: req('WA_APP_SECRET'),
       verifyToken: req('WA_VERIFY_TOKEN'),
       apiVersion: env.WA_API_VERSION ?? 'v23.0',
+      // RushMeal's number as students dial it (91XXXXXXXXXX), for "Open WhatsApp" links. Optional.
+      publicNumber: (env.WA_PUBLIC_NUMBER ?? '').replace(/\D/g, ''),
     },
     alerts: {
       adminPhone: req('ADMIN_PHONE').replace(/\D/g, ''),

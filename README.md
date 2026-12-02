@@ -3,7 +3,7 @@
 WhatsApp-first food pre-order and pickup for LPU campus shops. Students order and pay in WhatsApp,
 pick **Now** or a ready time later today, and collect with a short pickup code.
 
-Status: milestone 5 of 7 (riders and delivery). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
+Status: milestone 6 of 7 (student site). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
 Not deployed. Full setup docs (Meta, Razorpay, templates, deploy) arrive with milestone 7.
 
 ## Run locally
