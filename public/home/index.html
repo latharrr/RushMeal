@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9480f">
+<meta name="description" content="RushMeal: order food from local shops on WhatsApp. Live menus with prices, secure online payment by UPI or card, fast delivery or pickup.">
+<title>RushMeal · Order food on WhatsApp</title>
+<style>
+:root{--brand:#d9480f;--brand-dark:#b03a0c;--ink:#212529;--mut:#868e96;--line:#e9ecef;--card:#fff;--bg:#faf7f2}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--ink);line-height:1.55}
+a{color:var(--brand)}
+.bar{background:var(--card);border-bottom:1px solid var(--line);padding:14px 20px;display:flex;align-items:center;gap:16px}
+.bar strong{font-size:1.25rem}
+.bar nav{margin-left:auto;display:flex;gap:14px;font-size:.95rem}
+.bar nav a{text-decoration:none;color:var(--ink)}
+.wrap{max-width:760px;margin:0 auto;padding:0 16px}
+.hero{padding:36px 0 8px}
+.hero h1{font-size:2.1rem;line-height:1.15;margin:0 0 10px}
+.hero p{font-size:1.05rem;color:var(--mut);margin:0 0 18px}
+.cta{display:inline-block;background:var(--brand);color:#fff;text-decoration:none;font-weight:600;font-size:1.05rem;padding:13px 26px;border-radius:12px}
+.cta:hover{background:var(--brand-dark)}
+h2{font-size:1.35rem;margin:34px 0 12px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+@media(max-width:640px){.grid{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 6px;font-size:1.05rem}
+.card .step{color:var(--brand);font-weight:700;font-size:.85rem;text-transform:uppercase;letter-spacing:.04em}
+.card p{margin:6px 0 0;font-size:.95rem}
+.shop{margin-bottom:14px}
+.shop .hours{color:var(--mut);font-size:.88rem;font-weight:400}
+.menu{margin:10px 0 0;padding:0;list-style:none}
+.menu li{display:flex;justify-content:space-between;gap:12px;padding:7px 0;border-top:1px dashed var(--line);font-size:.97rem}
+.menu li b{font-weight:600;white-space:nowrap}
+.cat{color:var(--mut);font-size:.82rem;text-transform:uppercase;letter-spacing:.05em;margin:12px 0 2px}
+.note{color:var(--mut);font-size:.9rem;margin-top:10px}
+.contact p{margin:6px 0}
+footer{border-top:1px solid var(--line);margin-top:36px;padding:18px 16px 30px;text-align:center;color:var(--mut);font-size:.9rem}
+footer a{margin:0 8px}
+</style>
+</head>
+<body>
+<header class="bar">
+  <strong>RushMeal</strong>
+  <nav>
+    <a href="#how">How it works</a>
+    <a href="#shops">Shops &amp; prices</a>
+    <a href="#contact">Contact</a>
+  </nav>
+</header>
+<main class="wrap">
+  <section class="hero">
+    <h1>Hot food from local shops, ordered on WhatsApp.</h1>
+    <p>No app to install. Message us on WhatsApp, browse the live menu, pay securely by UPI or card, and get your food delivered or ready for pickup.</p>
+    <a class="cta" href="https://wa.me/919999602901?text=hi">Order on WhatsApp</a>
+  </section>
+
+  <h2 id="how">How it works</h2>
+  <div class="grid">
+    <div class="card">
+      <div class="step">Step 1</div>
+      <h3>Say hello on WhatsApp</h3>
+      <p>Message <a href="https://wa.me/919999602901?text=hi">+91 99996 02901</a> and pick a shop. We send you its live menu with prices, right in the chat.</p>
+    </div>
+    <div class="card">
+      <div class="step">Step 2</div>
+      <h3>Build your order</h3>
+      <p>Reply with what you want. We confirm the items, the total and any delivery fee before you pay a rupee.</p>
+    </div>
+    <div class="card">
+      <div class="step">Step 3</div>
+      <h3>Pay and track</h3>
+      <p>Pay securely online with Razorpay (UPI, cards, netbanking). The shop prepares your food and a rider brings it over, or you pick it up.</p>
+    </div>
+  </div>
+
+  <h2 id="shops">Shops &amp; prices</h2>
+  <div class="card shop">
+    <h3>Demo Chai Point <span class="hours">· Open 8:00 AM – 10:00 PM</span></h3>
+    <div class="cat">Chai</div>
+    <ul class="menu">
+      <li><span>Masala Chai</span><b>₹20</b></li>
+      <li><span>Kulhad Chai</span><b>₹30</b></li>
+      <li><span>Ginger Lemon Tea</span><b>₹25</b></li>
+    </ul>
+    <div class="cat">Snacks</div>
+    <ul class="menu">
+      <li><span>Masala Maggi</span><b>₹50</b></li>
+      <li><span>Cheese Maggi</span><b>₹70</b></li>
+      <li><span>Bun Maska</span><b>₹40</b></li>
+      <li><span>Samosa</span><b>₹15</b></li>
+    </ul>
+  </div>
+  <div class="card shop">
+    <h3>Demo Pizza Oven <span class="hours">· Open 11:00 AM – 11:00 PM</span></h3>
+    <div class="cat">Pizza (regular / family)</div>
+    <ul class="menu">
+      <li><span>Margherita</span><b>₹150 / ₹250</b></li>
+      <li><span>Farmhouse</span><b>₹190 / ₹320</b></li>
+      <li><span>Paneer Tikka</span><b>₹210 / ₹350</b></li>
+    </ul>
+    <div class="cat">Sides &amp; drinks</div>
+    <ul class="menu">
+      <li><span>Garlic Bread</span><b>₹90</b></li>
+      <li><span>Peri Peri Fries</span><b>₹100</b></li>
+      <li><span>Oreo Shake</span><b>₹110</b></li>
+      <li><span>Cold Coffee</span><b>₹90</b></li>
+    </ul>
+  </div>
+  <div class="card shop">
+    <h3>Demo Paratha House <span class="hours">· Open 8–11 AM, 12–3 PM, 7–10 PM</span></h3>
+    <div class="cat">Parathas</div>
+    <ul class="menu">
+      <li><span>Aloo Paratha</span><b>₹50</b></li>
+      <li><span>Paneer Paratha</span><b>₹70</b></li>
+      <li><span>Gobhi Paratha</span><b>₹55</b></li>
+    </ul>
+    <div class="cat">Thali &amp; drinks</div>
+    <ul class="menu">
+      <li><span>Dal Makhni + Rice / Butter Naan / 2 Roti</span><b>₹120</b></li>
+      <li><span>Rajma + Rice / 2 Roti</span><b>₹100</b></li>
+      <li><span>Sweet Lassi</span><b>₹40</b></li>
+      <li><span>Chaas</span><b>₹25</b></li>
+    </ul>
+  </div>
+  <p class="note">All prices in Indian Rupees, inclusive of taxes. A delivery fee may apply and is always shown before you pay. Menus and prices are set by each shop and can change; the price confirmed in WhatsApp before payment is the price you pay.</p>
+
+  <h2 id="contact">Contact</h2>
+  <div class="card contact">
+    <p><strong>WhatsApp (orders &amp; support):</strong> <a href="https://wa.me/919999602901">+91 99996 02901</a></p>
+    <p><strong>Email:</strong> <a href="mailto:deepanshulathar@gmail.com">deepanshulathar@gmail.com</a></p>
+    <p><strong>Support hours:</strong> 9:00 AM – 10:00 PM IST, every day</p>
+    <p class="note">RushMeal is operated by Deepanshu Lathar, India. For refunds, order issues or data requests, message us on WhatsApp with your order number.</p>
+  </div>
+</main>
+<footer>
+  <div>© 2026 RushMeal</div>
+  <div style="margin-top:6px"><a href="/terms">Terms of Service</a> · <a href="/refund">Refund Policy</a> · <a href="/privacy">Privacy Policy</a></div>
+</footer>
+</body>
+</html>

@@ -13,6 +13,7 @@ import { handleRiderReply } from './riders.ts';
 import { registerRiderPage } from './rider-page.ts';
 import { registerPayPage } from './pay-page.ts';
 import { registerStudentPage } from './student-page.ts';
+import { registerHomePage } from './home-page.ts';
 import { handleOwnerReply } from './shop-actions.ts';
 import { timersOnce } from './timers.ts';
 import { validMetaSignature, validRazorpaySignature } from './signature.ts';
@@ -143,6 +144,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   registerRiderPage(app, ctx);
   registerPayPage(app, ctx, cfg.razorpay, cfg.wa.publicNumber);
   registerStudentPage(app, ctx, enqueue, cfg.wa.publicNumber); // student site shares the chat's per-phone queue
+  registerHomePage(app); // public landing + policy pages at the site root
   return app;
 }
 
