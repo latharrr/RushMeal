@@ -6,14 +6,10 @@ import { buildApp, sweepOnce } from '../src/server.ts';
 import { applyShopAction } from '../src/shop-actions.ts';
 import { refundPayment, refundsFor } from '../src/refunds.ts';
 import { setAvailable } from '../src/shops.ts';
-import { ADMIN, PHONE, harness, ist, orderNow, parsed } from './helpers.ts';
+import { ADMIN, OWNER, PHONE, TEST_ENV, harness, ist, orderNow, parsed } from './helpers.ts';
 
-const env = {
-  WA_TOKEN: 't', WA_PHONE_NUMBER_ID: '123', WA_APP_SECRET: 'appsecret', WA_VERIFY_TOKEN: 'verify', ADMIN_PHONE: ADMIN,
-  RAZORPAY_KEY_ID: 'rzp_test_abc', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'whsec', ANTHROPIC_API_KEY: 'k',
-};
+const env = TEST_ENV;
 const sign = (secret: string, body: string) => createHmac('sha256', secret).update(body).digest('hex');
-const OWNER = '910000000001'; // demo pizza owner
 const MIN = 60_000;
 
 function server(h: ReturnType<typeof harness>) {
@@ -149,7 +145,7 @@ test('after accept, cancel is a request: shop rejects (order stands) or approves
   assert.deepEqual(m.ids, [`askcancel:${o.id}`, 'keep']);
   m = await h.tap(`askcancel:${o.id}`);
   assert.match(m.body, /Until then, the order stands/);
-  assert.match(h.to(OWNER).at(-1)!.body, /Student asks to cancel/);
+  assert.match(h.to(OWNER).at(-1)!.body, /RM\d+: the student asks to cancel/);
   assert.equal(h.order(o.id).state, 'preparing');
 
   let r = await applyShopAction(h.ctx, 1, o.id, { kind: 'reject_cancel' }, 'shop');

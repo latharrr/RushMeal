@@ -1,10 +1,11 @@
-// Shop actions on an order. The shop dashboard and the owner's WhatsApp buttons (next milestone) both
-// call applyShopAction, so the rules, refunds and student messages are identical everywhere.
-import { alertShop, clock, itemsLine, studentUpdate, tellStudent, type Ctx } from './notify.ts';
+// Shop actions on an order. The shop dashboard and the owner's WhatsApp buttons both call
+// applyShopAction, so the rules, refunds and student messages are identical everywhere.
+import { alertShop, alertShopOrder, clock, itemsLine, studentUpdate, tellStudent, type Ctx } from './notify.ts';
 import { getOrder, logEvent, transition, STATE_LABEL, type Order } from './orders.ts';
 import { refundPayment } from './refunds.ts';
 import { getShop } from './shops.ts';
 import { MIN } from './time.ts';
+import { LEAVE_BEFORE_MIN } from './timers.ts';
 
 export const NO_SHOW_AFTER_MIN = 30;
 export const CANCEL_REASONS = ['Item not available', 'Shop is closing', 'Too busy right now', 'Student asked to cancel'];
@@ -35,7 +36,9 @@ export async function applyShopAction(ctx: Ctx, shopId: number, orderId: number,
       const readyBy = Math.max(now + a.minutes * MIN, o.scheduled_for ?? 0);
       const done = ctx.db.transaction(() => {
         if (!transition(ctx.db, o.id, 'accepted', by, { accepted_at: now })) return null;
-        return transition(ctx.db, o.id, 'preparing', by, { ready_by: readyBy, cancel_requested_at: null });
+        // Food due within the leave-now window: the accept message itself tells the student to come.
+        const leaveNow = readyBy - now <= LEAVE_BEFORE_MIN * MIN ? now : null;
+        return transition(ctx.db, o.id, 'preparing', by, { ready_by: readyBy, cancel_requested_at: null, leave_sent_at: leaveNow });
       })();
       if (!done) return stale('accepted');
       await studentUpdate(ctx, done);
@@ -93,4 +96,47 @@ export async function cancelPaid(ctx: Ctx, o: Order, reason: string, by: string)
   await studentUpdate(ctx, done);
   if (by.startsWith('student')) await alertShop(ctx, getShop(ctx.db, o.shop_id)!, `Order ${o.number} was cancelled by the student before you accepted it (${itemsLine(ctx, o)}).`);
   return { ok: true, order: done };
+}
+
+const HEADLINE: Partial<Record<string, string>> = { accept: 'Accepted', ready: 'Marked ready:', collected: 'Collected:', cancel: 'Cancelled:', approve: 'Cancelled:', reject: 'Kept' };
+
+// A tap on an owner's WhatsApp button: "act:<orderId>:<verb>[:<arg>]". Honoured only from the order's
+// shop owner number, then it goes through the same applyShopAction as the dashboard.
+export async function handleOwnerReply(ctx: Ctx, phone: string, id: string) {
+  const [, orderId, verb, arg] = id.split(':');
+  const o = getOrder(ctx.db, Number(orderId));
+  const shop = o && getShop(ctx.db, o.shop_id);
+  if (!o || !shop || shop.owner_phone !== phone || shop.status === 'killed') return ctx.wa.sendText(phone, "That button isn't for this number.");
+  const by = 'owner-wa';
+  const act = (a: ShopAction) => applyShopAction(ctx, shop.id, o.id, a, by);
+  let r: ActionResult;
+  switch (verb) {
+    case 'show':
+      return alertShopOrder(ctx, o, 'Order');
+    case 'accept':
+      r = await act({ kind: 'accept', minutes: Number(arg) });
+      break;
+    case 'ready':
+    case 'collected':
+      r = await act({ kind: verb });
+      break;
+    case 'cancel':
+      if (arg === undefined) {
+        return ctx.wa.sendList(phone, `Cancel ${o.number}? The student gets a full refund. Pick the reason they'll see:`, 'Pick reason', [
+          { title: 'Reason', rows: CANCEL_REASONS.map((title, i) => ({ id: `act:${o.id}:cancel:${i}`, title })) },
+        ]);
+      }
+      r = await act({ kind: 'cancel', reason: CANCEL_REASONS[Number(arg)] ?? '' });
+      break;
+    case 'approve':
+      r = await act({ kind: 'approve_cancel' });
+      break;
+    case 'reject':
+      r = await act({ kind: 'reject_cancel' });
+      break;
+    default:
+      return ctx.wa.sendText(phone, `I didn't understand that button. Manage orders on your dashboard${ctx.appUrl ? `: ${ctx.appUrl}/shop` : '.'}`);
+  }
+  if (!r.ok) return ctx.wa.sendText(phone, r.error);
+  return alertShopOrder(ctx, r.order, HEADLINE[verb] ?? 'Order');
 }

@@ -55,6 +55,10 @@ export interface Order {
   collected_at: number | null;
   cancel_reason: string | null;
   cancel_requested_at: number | null;
+  accept_nudged_at: number | null;
+  leave_sent_at: number | null;
+  overdue_alerted_at: number | null;
+  uncollected_sent_at: number | null;
   created_at: number;
   updated_at: number;
 }

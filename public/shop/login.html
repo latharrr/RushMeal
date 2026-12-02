@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9480f">
+<title>RushMeal · Shop login</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body class="login">
+<form id="login" class="card narrow" novalidate>
+  <h1>RushMeal</h1>
+  <p class="muted">Shop dashboard</p>
+  <label for="phone">Phone number</label>
+  <input id="phone" name="phone" type="tel" inputmode="numeric" autocomplete="username" maxlength="16" required autofocus>
+  <label for="pw">Password</label>
+  <input id="pw" name="password" type="password" autocomplete="current-password" maxlength="200" required>
+  <button type="submit" class="primary big">Log in</button>
+  <p id="err" class="error" role="alert"></p>
+  <p class="muted small">Forgot your password? Message RushMeal and we'll reset it.</p>
+</form>
+<script src="/shop/app.js"></script>
+</body>
+</html>

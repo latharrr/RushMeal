@@ -25,7 +25,13 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
       // Approved utility template with one {{1}} body param; carries alerts outside the 24 h window.
       template: env.ALERT_TEMPLATE?.trim() || null,
       templateLang: env.ALERT_TEMPLATE_LANG ?? 'en',
+      // shop_new_order: body {{1}} order, {{2}} amount, {{3}} ready time; quick replies "Accept" (shop's usual prep time), "Open order".
+      orderTemplate: env.ORDER_TEMPLATE?.trim() || null,
+      // order_ready: body {{1}} order, {{2}} pickup code; for students outside the 24 h window.
+      readyTemplate: env.READY_TEMPLATE?.trim() || null,
     },
+    // Public base URL of this app (https://app.rushmeal.143.lat), used in links sent on WhatsApp.
+    appUrl: (env.APP_URL ?? '').replace(/\/+$/, ''),
     razorpay: {
       keyId: req('RAZORPAY_KEY_ID'),
       keySecret: req('RAZORPAY_KEY_SECRET'),

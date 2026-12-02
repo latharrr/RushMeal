@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#d9480f">
+<title>RushMeal · Orders</title>
+<link rel="stylesheet" href="/shop/app.css">
+</head>
+<body>
+<div id="start" class="start">
+  <div class="narrow">
+    <h1 id="start-name">RushMeal</h1>
+    <p>Tap to start your shift. This turns on the order alarm and notifications, and keeps the screen awake.</p>
+    <button id="start-btn" class="primary big">Start shift</button>
+  </div>
+</div>
+
+<header class="bar">
+  <strong id="shop-name">RushMeal</strong>
+  <span id="conn" class="small muted" role="status"></span>
+  <button id="status-btn" class="pill-btn" aria-pressed="false">…</button>
+</header>
+<nav class="tabs" role="tablist">
+  <button role="tab" data-tab="orders" aria-selected="true">Orders <span id="badge" class="badge" hidden></span></button>
+  <button role="tab" data-tab="menu" aria-selected="false">Menu</button>
+  <button role="tab" data-tab="slots" aria-selected="false">Busy &amp; slots</button>
+  <button role="tab" data-tab="today" aria-selected="false">Today</button>
+</nav>
+
+<main>
+  <section id="tab-orders">
+    <form id="code-form" class="codebar" autocomplete="off">
+      <label for="code" class="sr">Pickup code</label>
+      <input id="code" placeholder="Find pickup code" maxlength="4" autocapitalize="characters" spellcheck="false">
+      <span id="code-result" class="small" role="status"></span>
+    </form>
+    <h2>New <span id="n-new" class="count"></span></h2>
+    <div id="new" class="list"></div>
+    <h2>Cooking <span id="n-cooking" class="count"></span></h2>
+    <div id="cooking" class="list"></div>
+    <h2>Ready for pickup <span id="n-ready" class="count"></span></h2>
+    <div id="ready" class="list"></div>
+    <p id="later" class="muted small"></p>
+    <details id="done-box">
+      <summary>Done today <span id="n-done" class="count"></span></summary>
+      <div id="done" class="list"></div>
+    </details>
+  </section>
+
+  <section id="tab-menu" hidden>
+    <p class="muted">Turn an item off when it runs out. Students can't order it until you turn it back on.</p>
+    <div id="menu"></div>
+  </section>
+
+  <section id="tab-slots" hidden>
+    <div class="card">
+      <h3>Busy?</h3>
+      <p class="muted small">Adds minutes to every new order's ready time.</p>
+      <div id="busy" class="seg" role="group" aria-label="Extra minutes"></div>
+    </div>
+    <div class="card">
+      <h3>Orders per time slot</h3>
+      <p class="muted small">Each slot is when food is ready. When a slot is full, students are offered the next one.</p>
+      <div id="slots"></div>
+    </div>
+    <form id="settings" class="card" hidden>
+      <h3>Shop settings</h3>
+      <label>Usual prep time (minutes)<input name="default_prep_min" type="number" min="1" max="120" required></label>
+      <label>Orders per slot (default)<input name="slot_capacity" type="number" min="0" max="50" required></label>
+      <label>Timer buttons (minutes, comma separated)<input name="prep_presets" inputmode="numeric" pattern="[0-9, ]+" required></label>
+      <button class="primary">Save</button>
+      <span id="settings-msg" class="small" role="status"></span>
+    </form>
+  </section>
+
+  <section id="tab-today" hidden>
+    <div class="tiles">
+      <div class="tile"><span id="t-orders">0</span>Orders</div>
+      <div class="tile"><span id="t-total">₹0</span>Sales</div>
+      <div class="tile"><span id="t-cancelled">0</span>Cancelled</div>
+      <div class="tile"><span id="t-noshow">0</span>No-shows</div>
+    </div>
+    <p class="muted small">Sales are today's paid orders, not counting cancelled (refunded) ones.</p>
+    <p class="muted small" id="me"></p>
+    <button id="logout" class="ghost">Log out</button>
+  </section>
+</main>
+
+<dialog id="cancel-dialog">
+  <form method="dialog" id="cancel-form">
+    <h3 id="cancel-title">Cancel order</h3>
+    <p class="muted small">The student gets a full refund and sees this reason.</p>
+    <div id="reasons"></div>
+    <div class="row end">
+      <button value="back" formnovalidate class="ghost">Back</button>
+      <button value="ok" class="danger-fill">Cancel &amp; refund</button>
+    </div>
+  </form>
+</dialog>
+<dialog id="custom-dialog">
+  <form method="dialog" id="custom-form">
+    <h3>Ready in how many minutes?</h3>
+    <input id="custom-min" type="number" min="1" max="120" inputmode="numeric" required>
+    <div class="row end">
+      <button value="back" formnovalidate class="ghost">Back</button>
+      <button value="ok" class="primary">Accept</button>
+    </div>
+  </form>
+</dialog>
+<script src="/shop/app.js"></script>
+</body>
+</html>

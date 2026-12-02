@@ -1,12 +1,15 @@
 import Fastify, { type FastifyInstance } from 'fastify';
 import { handleInbound, type Inbound } from './bot.ts';
 import { loadConfig, type Config } from './config.ts';
+import { registerDashboard } from './dashboard.ts';
 import { claimEvent, openDb, touchStudent } from './db.ts';
 import { createNlu } from './nlu.ts';
 import { afterPayment, type Ctx } from './notify.ts';
 import { applyPaymentEvent, logEvent, transition } from './orders.ts';
 import { createRazorpay } from './razorpay.ts';
 import { applyRefundEvent } from './refunds.ts';
+import { handleOwnerReply } from './shop-actions.ts';
+import { timersOnce } from './timers.ts';
 import { validMetaSignature, validRazorpaySignature } from './signature.ts';
 import { createWhatsApp } from './whatsapp.ts';
 
@@ -78,7 +81,9 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
                 : m.type === 'button' && typeof m.button?.payload === 'string'
                   ? { kind: 'reply', id: m.button.payload.slice(0, 200) }
                   : { kind: 'other' };
-          enqueue(phone, () => handleInbound(ctx, phone, msg));
+          // Owner taps on order buttons; anything else from any number is the student flow.
+          if (msg.kind === 'reply' && msg.id.startsWith('act:')) enqueue(phone, () => handleOwnerReply(ctx, phone, msg.id).then(() => {}));
+          else enqueue(phone, () => handleInbound(ctx, phone, msg));
         }
       }
     }
@@ -115,6 +120,7 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
     return reply.send('ok');
   });
 
+  registerDashboard(app, ctx);
   return app;
 }
 
@@ -151,9 +157,11 @@ if (import.meta.main) {
     nlu: createNlu(cfg.claudeModel),
     alerts: cfg.alerts,
     linkMinutes: cfg.razorpay.linkMinutes,
+    appUrl: cfg.appUrl,
   };
   const app = buildApp(cfg, ctx);
   setInterval(() => void sweepOnce(ctx, app.log), 60_000);
+  setInterval(() => void timersOnce(ctx, app.log).catch((err) => app.log.error({ err }, 'timers failed')), 30_000);
   await app.listen({ port: cfg.port, host: '0.0.0.0' });
   app.log.info(`RushMeal payments ${cfg.razorpay.live ? 'LIVE' : 'TEST'} mode`);
 }

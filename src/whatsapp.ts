@@ -9,7 +9,8 @@ export interface WhatsApp {
   sendText(to: string, body: string): Promise<void>;
   sendButtons(to: string, body: string, buttons: Option[]): Promise<void>;
   sendList(to: string, body: string, button: string, sections: { title: string; rows: Option[] }[]): Promise<void>;
-  sendTemplate(to: string, name: string, lang: string, params: string[]): Promise<void>;
+  // payloads: one per quick-reply button in the approved template; a tap comes back as that reply id.
+  sendTemplate(to: string, name: string, lang: string, params: string[], payloads?: string[]): Promise<void>;
 }
 
 export const clip = (s: string, n: number) => (s.length <= n ? s : `${s.slice(0, n - 1)}…`);
@@ -62,10 +63,17 @@ export function createWhatsApp(cfg: { token: string; phoneNumberId: string; apiV
           },
         },
       }),
-    sendTemplate: (to, name, lang, params) =>
+    sendTemplate: (to, name, lang, params, payloads = []) =>
       send(to, {
         type: 'template',
-        template: { name, language: { code: lang }, components: [{ type: 'body', parameters: params.map((text) => ({ type: 'text', text })) }] },
+        template: {
+          name,
+          language: { code: lang },
+          components: [
+            { type: 'body', parameters: params.map((text) => ({ type: 'text', text })) },
+            ...payloads.map((payload, i) => ({ type: 'button', sub_type: 'quick_reply', index: String(i), parameters: [{ type: 'payload', payload }] })),
+          ],
+        },
       }),
   };
 }

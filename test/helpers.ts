@@ -6,11 +6,17 @@ import { afterPayment, type Ctx } from '../src/notify.ts';
 import { applyPaymentEvent, getOrder, type Order } from '../src/orders.ts';
 import type { PaymentLink, Payments } from '../src/razorpay.ts';
 import { seed } from '../src/seed.ts';
+import { handleOwnerReply } from '../src/shop-actions.ts';
 import type { Shop } from '../src/shops.ts';
 import type { WhatsApp } from '../src/whatsapp.ts';
 
 export const PHONE = '919876543210';
+export const OWNER = '910000000001'; // demo pizza owner
 export const ADMIN = '919999999999';
+export const TEST_ENV = {
+  WA_TOKEN: 't', WA_PHONE_NUMBER_ID: '123', WA_APP_SECRET: 'appsecret', WA_VERIFY_TOKEN: 'verify', ADMIN_PHONE: ADMIN,
+  RAZORPAY_KEY_ID: 'rzp_test_abc', RAZORPAY_KEY_SECRET: 's', RAZORPAY_WEBHOOK_SECRET: 'whsec', ANTHROPIC_API_KEY: 'k',
+};
 export const ist = (hhmm: string, date = '2026-12-02') => new Date(`${date}T${hhmm}:00+05:30`).getTime();
 
 export interface Sent { to: string; kind: string; body: string; ids: string[] }
@@ -23,7 +29,7 @@ export function harness(start = ist('12:50')) {
     sendText: async (to, body) => void sent.push({ to, kind: 'text', body, ids: [] }),
     sendButtons: async (to, body, b) => void sent.push({ to, kind: 'buttons', body, ids: b.map((x) => x.id) }),
     sendList: async (to, body, _b, sections) => void sent.push({ to, kind: 'list', body, ids: sections.flatMap((s) => s.rows.map((r) => r.id)) }),
-    sendTemplate: async (to, name, _l, p) => void sent.push({ to, kind: 'template', body: `${name}:${p.join('|')}`, ids: [] }),
+    sendTemplate: async (to, name, _l, p, payloads = []) => void sent.push({ to, kind: 'template', body: `${name}:${p.join('|')}`, ids: payloads }),
   };
   const links: Parameters<Payments['createLink']>[0][] = [];
   const linkState = new Map<string, PaymentLink>();
@@ -45,6 +51,12 @@ export function harness(start = ist('12:50')) {
       return sent.at(-1)!;
     },
     tap: (id: string, phone = PHONE) => h.say({ kind: 'reply', id }, phone),
+    // An owner tapping an order button on WhatsApp (as the webhook routes it).
+    ownerTap: async (id: string, phone = OWNER) => {
+      touchStudent(db, phone, h.now);
+      await handleOwnerReply(h.ctx, phone, id);
+      return sent.at(-1)!;
+    },
     // Pays the order's current link the way the Razorpay webhook would.
     pay: async (orderId: number, eventId = `evt_${orderId}`, paymentId = `pay_${orderId}`) => {
       const o = getOrder(db, orderId)!;

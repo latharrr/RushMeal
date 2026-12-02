@@ -1,20 +1,21 @@
 import type { DB } from './db.ts';
 import { getSession, lastInboundAt, saveSession } from './db.ts';
 import type { Nlu } from './nlu.ts';
-import { logEvent, orderLines, type Order, type PaymentEvent, type PaymentOutcome } from './orders.ts';
+import { logEvent, orderLines, STATE_LABEL, type Order, type PaymentEvent, type PaymentOutcome } from './orders.ts';
 import type { Payments } from './razorpay.ts';
 import { refundPayment } from './refunds.ts';
-import { getShop, type Shop } from './shops.ts';
+import { getShop, prepMinutes, type Shop } from './shops.ts';
 import { MIN, fmtTime } from './time.ts';
-import { inWindow, type Option, type WhatsApp } from './whatsapp.ts';
+import { inWindow, sendChoices, type Option, type WhatsApp } from './whatsapp.ts';
 
 export interface Ctx {
   db: DB;
   wa: WhatsApp;
   payments: Payments;
   nlu: Nlu;
-  alerts: { adminPhone: string; template: string | null; templateLang: string };
+  alerts: { adminPhone: string; template: string | null; templateLang: string; orderTemplate?: string | null; readyTemplate?: string | null };
   linkMinutes: number;
+  appUrl?: string;
   now?: () => number;
 }
 
@@ -24,11 +25,13 @@ export const REFUND_TIME = 'It reaches your account in 5-7 working days.';
 const rupees = (paise: number) => `₹${(paise / 100).toFixed(paise % 100 ? 2 : 0)}`;
 
 // Message to a student about their order. Free-form messages only go inside the 24 h window; outside it
-// we log and skip (ready/refund templates arrive with the shop dashboard milestone).
-export async function tellStudent(ctx: Ctx, o: Order, text: string, buttons: Option[] = []) {
-  if (!inWindow(lastInboundAt(ctx.db, o.phone), clock(ctx))) return logEvent(ctx.db, o.id, 'notify_skipped', { why: 'outside 24h window' });
+// an approved template goes if one fits, else we log and skip.
+export async function tellStudent(ctx: Ctx, o: Order, text: string, buttons: Option[] = [], template?: { name: string; params: string[] } | null) {
+  const open = inWindow(lastInboundAt(ctx.db, o.phone), clock(ctx));
+  if (!open && !template) return logEvent(ctx.db, o.id, 'notify_skipped', { why: 'outside 24h window' });
   try {
-    if (buttons.length) await ctx.wa.sendButtons(o.phone, text, buttons);
+    if (!open) await ctx.wa.sendTemplate(o.phone, template!.name, ctx.alerts.templateLang, template!.params);
+    else if (buttons.length) await ctx.wa.sendButtons(o.phone, text, buttons);
     else await ctx.wa.sendText(o.phone, text);
   } catch (err) {
     logEvent(ctx.db, o.id, 'notify_failed', { error: String(err) });
@@ -53,6 +56,56 @@ export const whenLabel = (o: Pick<Order, 'scheduled_for'>) => (o.scheduled_for ?
 
 export const itemsLine = (ctx: Pick<Ctx, 'db'>, o: Order) => orderLines(ctx.db, o.id).map((l) => `${l.qty}× ${l.label}`).join(', ');
 
+// The two timer presets closest to the shop's usual prep time, for one-tap accept on WhatsApp.
+export const acceptPresets = (shop: Shop) =>
+  (JSON.parse(shop.prep_presets) as number[]).sort((a, b) => Math.abs(a - prepMinutes(shop)) - Math.abs(b - prepMinutes(shop))).slice(0, 2).sort((a, b) => a - b);
+
+// What the shop owner sees on WhatsApp for an order, with the buttons that fit its state. Never the student's phone.
+export function ownerCard(ctx: Ctx, o: Order, headline: string): { text: string; buttons: Option[] } {
+  const shop = getShop(ctx.db, o.shop_id)!;
+  const who = `${firstName(o.name)}: ${itemsLine(ctx, o)}`;
+  const act = (verb: string, title: string) => ({ id: `act:${o.id}:${verb}`, title });
+  switch (o.state) {
+    case 'paid':
+      return {
+        text: `${headline} ${o.number} ₹${o.total}, ${whenLabel(o)}\n${who}\nCode ${o.pickup_code}`,
+        buttons: [...acceptPresets(shop).map((m) => act(`accept:${m}`, `Accept ${m} min`)), act('cancel', "Can't do it")],
+      };
+    case 'preparing':
+      return o.cancel_requested_at
+        ? { text: `${headline} ${o.number}: the student asks to cancel. Approve to refund them in full.\n${who}`, buttons: [act('approve', 'Approve cancel'), act('reject', 'Keep order')] }
+        : { text: `${headline} ${o.number} ready by ${fmtTime(o.ready_by!)}\n${who}\nCode ${o.pickup_code}`, buttons: [act('ready', 'Mark ready'), act('cancel', "Can't do it")] };
+    case 'ready':
+      return { text: `${headline} ${o.number} is ready. Code ${o.pickup_code}\n${who}`, buttons: [act('collected', 'Collected')] };
+    default:
+      return { text: `${headline} ${o.number} is ${STATE_LABEL[o.state]}.`, buttons: [] };
+  }
+}
+
+// Order alert to the shop owner: buttons inside the 24 h window; outside it the shop_new_order template
+// (its quick replies come back as act: ids) or the generic alert template.
+export async function alertShopOrder(ctx: Ctx, o: Order, headline: string) {
+  const shop = getShop(ctx.db, o.shop_id)!;
+  const phone = shop.owner_phone;
+  const card = ownerCard(ctx, o, headline);
+  try {
+    if (inWindow(lastInboundAt(ctx.db, phone), clock(ctx))) {
+      return await (card.buttons.length ? sendChoices(ctx.wa, phone, card.text, card.buttons) : ctx.wa.sendText(phone, card.text));
+    }
+    if (o.state === 'paid' && ctx.alerts.orderTemplate) {
+      const readyAt = o.scheduled_for ?? clock(ctx) + prepMinutes(shop) * MIN;
+      return await ctx.wa.sendTemplate(phone, ctx.alerts.orderTemplate, ctx.alerts.templateLang, [o.number, `₹${o.total}`, fmtTime(readyAt)], [
+        `act:${o.id}:accept:${prepMinutes(shop)}`,
+        `act:${o.id}:show`,
+      ]);
+    }
+  } catch (err) {
+    console.error('shop alert failed:', (err as Error).message);
+    return;
+  }
+  return alertPhone(ctx, phone, card.text);
+}
+
 // The student's message for the order's current state.
 export async function studentUpdate(ctx: Ctx, o: Order) {
   const shop = getShop(ctx.db, o.shop_id)!;
@@ -66,10 +119,14 @@ export async function studentUpdate(ctx: Ctx, o: Order) {
       );
     case 'preparing': {
       const mins = Math.max(1, Math.round(((o.ready_by ?? 0) - clock(ctx)) / MIN));
-      return tellStudent(ctx, o, `${shop.name} accepted ${n} 👍 Ready in about ${mins} min (${fmtTime(o.ready_by!)}).`);
+      // leave_sent_at is already set when the food is due within the leave-now window.
+      return tellStudent(ctx, o, `${shop.name} accepted ${n} 👍 Ready in about ${mins} min (${fmtTime(o.ready_by!)}).${o.leave_sent_at ? ' Start heading over now.' : " I'll tell you when to leave."}`);
     }
     case 'ready':
-      return tellStudent(ctx, o, `Order ${n} is ready at ${shop.name} 🎉\nShow code *${o.pickup_code}* at the counter.`);
+      return tellStudent(
+        ctx, o, `Order ${n} is ready at ${shop.name} 🎉\nShow code *${o.pickup_code}* at the counter.`, [],
+        ctx.alerts.readyTemplate ? { name: ctx.alerts.readyTemplate, params: [o.number, o.pickup_code!] } : null,
+      );
     case 'collected':
       return tellStudent(ctx, o, `Collected. Enjoy your food! Anything wrong or missing? Tell us here within 2 hours.`);
     case 'no_show':
@@ -94,8 +151,10 @@ export async function afterPayment(ctx: Ctx, outcome: PaymentOutcome, o: Order |
     const s = getSession<any>(ctx.db, o.phone, null);
     if (s?.orderId === o.id) saveSession(ctx.db, o.phone, { ...s, step: 'ordering', orderId: null });
     await studentUpdate(ctx, o);
-    const shop = getShop(ctx.db, o.shop_id)!;
-    await alertShop(ctx, shop, `New order ${o.number} ₹${o.total}, ${whenLabel(o)}\n${firstName(o.name)}: ${itemsLine(ctx, o)}\nCode ${o.pickup_code}`);
+    if (o.visible_at > clock(ctx)) {
+      // Scheduled for later: a heads-up now, the accept buttons when it's time to start (timers worker).
+      await alertShop(ctx, getShop(ctx.db, o.shop_id)!, `Scheduled order ${o.number} ₹${o.total} for ${fmtTime(o.scheduled_for!)}\n${firstName(o.name)}: ${itemsLine(ctx, o)}\nI'll remind you to start at ${fmtTime(o.visible_at)}.`);
+    } else await alertShopOrder(ctx, o, 'New order');
   } else if (outcome === 'expired') {
     await studentUpdate(ctx, o);
   } else if (outcome === 'failed') {

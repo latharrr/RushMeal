@@ -4,7 +4,7 @@ import { addLine, removeItem, setQty, priceCart, formatCart, CartError, lineLabe
 import { getSession, saveSession, setStudentName, studentName } from './db.ts';
 import { type Menu, type MenuItem, priceLabel, titleCase, menuForModel } from './menu.ts';
 import { mentionsMoney, type Parsed } from './nlu.ts';
-import { alertAdmin, alertShop, clock, itemsLine, type Ctx } from './notify.ts';
+import { alertAdmin, alertShopOrder, clock, type Ctx } from './notify.ts';
 import {
   activeOrders, attachPaymentLink, createOrder, getOrder, lastPaidOrder, logEvent, orderLines, paymentAttempts, transition,
   STATE_LABEL, UNPAID, type Order, type OrderLine,
@@ -640,7 +640,7 @@ async function requestCancel(ctx: Ctx, phone: string, orderId: number, now: numb
   const asked = ctx.db.prepare("UPDATE orders SET cancel_requested_at = ?, updated_at = ? WHERE id = ? AND cancel_requested_at IS NULL AND state IN ('accepted','preparing')").run(now, now, o.id).changes === 1;
   if (asked) {
     logEvent(ctx.db, o.id, 'cancel_requested', { by: 'student' });
-    await alertShop(ctx, getShop(ctx.db, o.shop_id)!, `Student asks to cancel ${o.number} (${itemsLine(ctx, o)}). Approve or reject it on your dashboard.`);
+    await alertShopOrder(ctx, getOrder(ctx.db, o.id)!, 'Cancel request');
   }
   return ctx.wa.sendText(phone, `Asked ${getShop(ctx.db, o.shop_id)!.name} to cancel *${o.number}*. I'll tell you what they say. Until then, the order stands.`);
 }

@@ -77,12 +77,18 @@ export function openDb(file: string): DB {
       collected_at INTEGER,
       cancel_reason TEXT,
       cancel_requested_at INTEGER,
+      -- timers worker: each reminder is claimed by setting its column, so it goes out once
+      accept_nudged_at INTEGER,
+      leave_sent_at INTEGER,
+      overdue_alerted_at INTEGER,
+      uncollected_sent_at INTEGER,
       created_at INTEGER NOT NULL,
       updated_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS orders_slot ON orders(shop_id, slot_start);
     CREATE INDEX IF NOT EXISTS orders_phone ON orders(phone);
     CREATE INDEX IF NOT EXISTS orders_state ON orders(state);
+    CREATE INDEX IF NOT EXISTS orders_shop_day ON orders(shop_id, service_date);
     CREATE UNIQUE INDEX IF NOT EXISTS orders_code ON orders(shop_id, service_date, pickup_code) WHERE pickup_code IS NOT NULL;
     CREATE TABLE IF NOT EXISTS order_items (
       id INTEGER PRIMARY KEY,
@@ -128,6 +134,25 @@ export function openDb(file: string): DB {
       type TEXT NOT NULL,
       data TEXT,
       at INTEGER NOT NULL
+    );
+    -- Shop logins. shortcut: one phone belongs to one shop; a person working at two shops needs a second number.
+    CREATE TABLE IF NOT EXISTS shop_users (
+      id INTEGER PRIMARY KEY,
+      shop_id INTEGER NOT NULL REFERENCES shops(id),
+      phone TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL CHECK (role IN ('owner','staff')),
+      active INTEGER NOT NULL DEFAULT 1,
+      created_at INTEGER NOT NULL
+    );
+    -- Server-side sessions: only the SHA-256 of the cookie token is stored, so a DB leak can't log anyone in.
+    CREATE TABLE IF NOT EXISTS sessions (
+      token_hash TEXT PRIMARY KEY,
+      role TEXT NOT NULL,
+      user_id INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      created_at INTEGER NOT NULL
     );
     CREATE TABLE IF NOT EXISTS webhook_events (
       source TEXT NOT NULL,

@@ -3,7 +3,7 @@
 WhatsApp-first food pre-order and pickup for LPU campus shops. Students order and pay in WhatsApp,
 pick **Now** or a ready time later today, and collect with a short pickup code.
 
-Status: milestone 2 of 7 (multi-shop core). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
+Status: milestone 3 of 7 (shop dashboard). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
 Not deployed. Full setup docs (Meta, Razorpay, templates, deploy) arrive with milestone 7.
 
 ## Run locally
@@ -15,6 +15,25 @@ npm run seed            # three clearly fake "Demo …" shops
 npm run dev             # http://localhost:3150
 npm test                # fake WhatsApp + fake Razorpay, no network
 ```
+
+## Shop dashboard
+
+`/shop` on the app's domain, built for the shop's phone. Give each shop a login:
+
+```sh
+npm run shop-user -- demo-pizza 98XXXXXXXX "Ravi" owner   # asks for a password (10+ chars); re-run to reset it
+```
+
+- **Start shift** turns on a loud repeating alarm for orders waiting to be accepted, browser notifications, and keeps the screen awake.
+- New orders: tap a timer (the shop's presets, or Other) to accept, or "Can't make it" with a reason (full refund).
+- Cooking cards count down and turn red when late. Ready cards unlock "Not collected" 30 min after ready.
+- Type a student's pickup code to find their order. Menu tab: sold-out toggles. Busy & slots: busy minutes, pause, orders per slot.
+- Staff logins can do everything except change prep time, default capacity and timer buttons.
+- Scheduled orders stay hidden until it's time to start them (ready time − prep − 10 min).
+
+The owner's WhatsApp gets the same actions as buttons (accept, ready, collected, cancel, approve/keep a cancel request),
+honoured only from the shop's `owner_phone`. Reminders every 30 s: shop not accepted after 5 min (or at a scheduled
+order's start time), student "leave now" 10 min before ready, shop "running late", student "still waiting" 15 min after ready.
 
 Webhooks: `POST /webhooks/whatsapp` (Meta, `X-Hub-Signature-256`) and `POST /webhooks/razorpay`
 (events: `payment_link.paid`, `payment_link.expired`, `payment.failed`, `refund.processed`, `refund.failed`).
