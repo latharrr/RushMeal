@@ -61,7 +61,7 @@ label { display: grid; gap: 4px; font-size: .9rem; }
 .actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .actions button { flex: 1 1 88px; }
 .actions .wide { flex-basis: 100%; }
-.ask { border-left: 4px solid var(--warn); padding: 6px 10px; background: var(--new); border-radius: 6px; }
+.ask { border: 1px solid var(--warn); padding: 8px 10px; background: var(--new); border-radius: 8px; }
 
 .seg { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
 .seg button { flex: 1 1 70px; }
