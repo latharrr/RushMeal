@@ -3,8 +3,8 @@
 WhatsApp-first food pre-order and pickup for LPU campus shops. Students order and pay in WhatsApp,
 pick **Now** or a ready time later today, and collect with a short pickup code.
 
-Status: milestone 6 of 7 (student site). Plan and data model: [docs/PLAN.md](docs/PLAN.md).
-Not deployed. Full setup docs (Meta, Razorpay, templates, deploy) arrive with milestone 7.
+Status: all 7 milestones built, not deployed yet. Plan and data model: [docs/PLAN.md](docs/PLAN.md).
+Setting it up for real (Meta app and templates, Razorpay webhooks, VPS, nginx, backups): [docs/DEPLOY.md](docs/DEPLOY.md).
 
 ## Run locally
 
@@ -14,6 +14,7 @@ cp .env.example .env    # fill in test keys
 npm run seed            # three clearly fake "Demo …" shops
 npm run dev             # http://localhost:3150
 npm test                # fake WhatsApp + fake Razorpay, no network
+npm run loadtest        # 200 orders, 3 shops, 5 simulated minutes, over real HTTP (no network)
 ```
 
 ## Shop dashboard
@@ -52,6 +53,17 @@ the list of hostel blocks it delivers to. The shop owner adds riders on the dash
 - Not taken after 3 min: the rider is reminded; after 6 min the shop is told.
 - Students can't cancel a delivery order once the shop has accepted it. A shop cancel tells the rider to stop.
 
+## Student site
+
+No login: the "payment received" message and "my orders" carry a signed link (valid 24 h, tied to the student's
+number). It shows only that student's last 20 orders, live: progress, pickup code, pay link while open, refund
+status. Cancel and "ask the shop to cancel" follow exactly the chat's rules (same handler, same per-student queue).
+"Order again" refills the WhatsApp cart. "Something wrong or missing?" is open for 2 hours after collection and lands
+in admin Chats. A second tab lists the shops and menus (sold-out items marked) with an "Order on WhatsApp" link
+when `WA_PUBLIC_NUMBER` is set.
+
+## Admin
+
 
 `/admin`. Set it up once: `npm run admin-password` prints `ADMIN_PASSWORD_HASH` and `ADMIN_TOTP_SECRET` for `.env`;
 add the secret to an authenticator app. Live payments refuse to start without the 2-step secret.
@@ -84,3 +96,15 @@ the next payout. A shop whose balance is negative carries it forward.
 - Student cancels before the shop accepts: instant, refunded in full if paid. After that it's a request the shop approves or rejects.
 - No-show after 30 minutes ready: not refunded.
 - Pickup codes: 3 characters without look-alikes, unique per shop per day.
+
+## Operations
+
+- **Backups**: `npm run backup` copies the live DB (safe while running), checks it, keeps the newest `BACKUP_KEEP` (14).
+  On the VPS a systemd timer runs it daily at 03:30 IST. Restore steps are in [docs/DEPLOY.md](docs/DEPLOY.md).
+- **Schema changes**: append a step to `MIGRATIONS` in `src/db.ts` (never edit the launch `CREATE TABLE`s or old steps).
+  Each step runs once at startup in a transaction; `PRAGMA user_version` counts them. Older code refuses a newer DB.
+- **Load test** (`npm run loadtest`, `STUDENTS=600` for more): 200 students over 5 simulated minutes, each going
+  hi → shop → item → time → name → confirm → paid (signed Razorpay webhook) → owner accepts (WhatsApp button).
+  On a MacBook: 200/200 paid and accepted, webhook ack p95 ≈ 14 ms, no slot over capacity, one sale and one paid
+  message per order. 600 students: same result, p95 ≈ 16 ms.
+- **Logs** never contain query strings or the tokens in student/rider links. `GET /health` checks the DB.

@@ -23,10 +23,13 @@ declare module 'fastify' {
   }
 }
 
+export const redactUrl = (url: string) => url.split('?')[0].replace(/^\/(s|rider)\/(api\/)?[^/]+/, '/$1/$2[link]');
+
 export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
   const app = Fastify({
-    // Query strings are dropped from logs: the Meta handshake carries the verify token there.
-    logger: { level: process.env.LOG_LEVEL ?? 'info', serializers: { req: (req) => ({ method: req.method, url: req.url.split('?')[0], ip: req.ip }) } },
+    // Query strings are dropped from logs (the Meta handshake carries the verify token there), and so are
+    // the signed tokens in student and rider links.
+    logger: { level: process.env.LOG_LEVEL ?? 'info', serializers: { req: (req) => ({ method: req.method, url: redactUrl(req.url), ip: req.ip }) } },
     bodyLimit: 1_000_000,
     trustProxy: cfg.trustProxy,
   });
@@ -42,7 +45,10 @@ export function buildApp(cfg: Config, ctx: Ctx): FastifyInstance {
     }
   });
 
-  app.get('/health', async () => ({ ok: true }));
+  app.get('/health', async () => {
+    ctx.db.prepare('SELECT 1').get(); // throws (500) if the DB is gone
+    return { ok: true };
+  });
 
   // ---- WhatsApp Cloud API webhook ----
   app.get('/webhooks/whatsapp', async (req, reply) => {
@@ -171,8 +177,18 @@ if (import.meta.main) {
     linkSecret: cfg.linkSecret,
   };
   const app = buildApp(cfg, ctx);
-  setInterval(() => void sweepOnce(ctx, app.log), 60_000);
-  setInterval(() => void timersOnce(ctx, app.log).catch((err) => app.log.error({ err }, 'timers failed')), 30_000);
-  await app.listen({ port: cfg.port, host: '0.0.0.0' });
+  const sweep = setInterval(() => void sweepOnce(ctx, app.log), 60_000);
+  const timers = setInterval(() => void timersOnce(ctx, app.log).catch((err) => app.log.error({ err }, 'timers failed')), 30_000);
+  // systemd restart/deploy: stop taking requests, let in-flight ones finish, then close the DB cleanly.
+  for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+    process.once(sig, async () => {
+      clearInterval(sweep);
+      clearInterval(timers);
+      await app.close();
+      db.close();
+      process.exit(0);
+    });
+  }
+  await app.listen({ port: cfg.port, host: cfg.host });
   app.log.info(`RushMeal payments ${cfg.razorpay.live ? 'LIVE' : 'TEST'} mode`);
 }

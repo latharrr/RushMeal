@@ -11,6 +11,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env) {
   const live = env.PAYMENTS_LIVE === 'true';
   const cfg = {
     port: Number(env.PORT ?? 3150),
+    host: env.HOST ?? '127.0.0.1', // behind nginx on the VPS; only nginx talks to the app
     trustProxy: env.TRUST_PROXY === 'true', // only behind a proxy you control, or IP rate limits can be spoofed
     dbPath: env.DB_PATH ?? './data/rushmeal.db',
     wa: {

@@ -12,6 +12,8 @@
     "seed": "node src/seed.ts",
     "shop-user": "node src/shop-user.ts",
     "admin-password": "node src/admin-password.ts",
+    "backup": "node src/backup.ts",
+    "loadtest": "node scripts/loadtest.ts",
     "test": "LOG_LEVEL=silent node --test test/*.test.ts",
     "typecheck": "tsc --noEmit"
   },

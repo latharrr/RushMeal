@@ -1,0 +1,15 @@
+# /etc/systemd/system/rushmeal-backup.service  (run by rushmeal-backup.timer)
+[Unit]
+Description=RushMeal database backup
+
+[Service]
+Type=oneshot
+User=rushmeal
+Group=rushmeal
+WorkingDirectory=/opt/rushmeal
+EnvironmentFile=/opt/rushmeal/.env
+ExecStart=/usr/bin/node src/backup.ts
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/rushmeal/data

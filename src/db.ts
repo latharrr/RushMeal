@@ -242,7 +242,24 @@ export function openDb(file: string): DB {
       PRIMARY KEY (source, event_id)
     );
   `);
+  migrate(db);
   return db;
+}
+
+// Schema changes after launch. The CREATE TABLEs above are the launch schema and stay as they are;
+// every later change (ALTER TABLE, new index, data fix) is appended here, never edited or reordered.
+// PRAGMA user_version counts the steps a DB has had; each step runs once, in a transaction.
+export const MIGRATIONS: ((db: DB) => void)[] = [];
+
+export function migrate(db: DB, steps = MIGRATIONS) {
+  const at = db.pragma('user_version', { simple: true }) as number;
+  if (at > steps.length) throw new Error(`Database is at schema ${at} but this code knows ${steps.length}: deploy the newer code`);
+  for (let v = at; v < steps.length; v++) {
+    db.transaction(() => {
+      steps[v](db);
+      db.pragma(`user_version = ${v + 1}`);
+    })();
+  }
 }
 
 // Idempotency: true only the first time an event id is seen.
